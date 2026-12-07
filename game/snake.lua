@@ -84,6 +84,7 @@ function place_food()
   if #free == 0 then -- змея заняла всё поле — победа
     G.food = nil
     G.state = "win"
+    if G.score > G.best then G.best = G.score end
     return
   end
   local cell = free[math.random(#free)]
