@@ -1,21 +1,47 @@
--- snake.lua — вся игровая логика «Змейки».
+-- snake.lua — порт игры Snake (Roar A. Lauritzsen, 1984, MS-DOS, Норвегия).
 --
--- Этот файл одинаков для всех платформ. Ядро (C) вызывает:
---   init()       — при запуске;
---   update(key)  — 20 раз в секунду, key = "up"/"down"/"left"/"right"/"enter"/nil;
---   draw()       — после каждого update().
--- Для рисования ядро даёт функции cls(), text() и fill().
+-- Правила оригинала (описание игры на old-games.ru, страница 4832):
+--   * меню нет: при запуске игра спрашивает, показать ли инструкцию
+--     (J — да, N — нет), после этого начинается игра;
+--   * 9 видов еды, каждый даёт змее свой прирост длины:
+--     тюльпан — 1, ..., лягушка — 9 (есть также орехи, яблоки, конфеты);
+--   * скорость со временем не меняется, игрок выбирает её клавишами + и -;
+--   * жизнь одна: змея погибает при первом столкновении;
+--   * после гибели — вопрос «Nytt spill?» (новая игра?), ответ N
+--     закрывает программу.
+-- Тексты на экране норвежские, как в оригинале, но без букв æ/ø/å
+-- (å -> a, ø -> o), чтобы они выводились одинаково на всех платформах.
+-- Чего нет в описании (размер поля, очки, прирост орехов, яблок и конфет,
+-- остальные 4 вида еды) — восстановлено самостоятельно, см. README.
 --
--- Экран 80x25 символов. Поле 30x20 клеток, каждая клетка — 2 символа
--- в ширину, чтобы клетки выглядели квадратными.
+-- Ядро (C) вызывает: init(), update(key) 20 раз в секунду, draw().
+-- key = "up"/"down"/"left"/"right"/"enter"/"plus"/"minus"/"yes"/"no"/nil.
+-- Для рисования ядро даёт функции cls(), text(), fill(), для выхода — quit().
 
 -- Цвета (как в CGA/EGA)
-local BLACK, GREEN, RED, LGRAY = 0, 2, 4, 7
-local DGRAY, LGREEN, YELLOW, WHITE = 8, 10, 14, 15
+local BLACK, BLUE, GREEN, RED, MAGENTA, BROWN, LGRAY = 0, 1, 2, 4, 5, 6, 7
+local DGRAY, LGREEN, LCYAN, LRED, LMAGENTA, YELLOW, WHITE = 8, 10, 11, 12, 13, 14, 15
 
-W, H = 30, 20               -- размер поля в клетках
+W, H = 30, 20                 -- размер поля в клетках
 local FIELD_X, FIELD_Y = 2, 2 -- где поле начинается на экране
-local START_DELAY = 4       -- тактов на один шаг змейки в начале (0.2 с)
+MIN_SPEED, MAX_SPEED = 1, 9
+local START_SPEED = 5
+
+-- 9 видов еды: название (норв.), прирост длины, буква на экране, цвет.
+-- Тюльпан (1) и лягушка (9) — из описания оригинала; орехи, яблоки и
+-- конфеты в оригинале есть, их прирост выбран нами; остальные 4 вида
+-- придуманы, чтобы получилось 9.
+FOODS = {
+  { name = "tulipan",  grow = 1, glyph = "T", color = LMAGENTA }, -- тюльпан
+  { name = "blad",     grow = 2, glyph = "B", color = LGREEN },   -- лист
+  { name = "nott",     grow = 3, glyph = "N", color = BROWN },    -- орех
+  { name = "plomme",   grow = 4, glyph = "P", color = MAGENTA },  -- слива
+  { name = "eple",     grow = 5, glyph = "E", color = LRED },     -- яблоко
+  { name = "gulrot",   grow = 6, glyph = "G", color = YELLOW },   -- морковь
+  { name = "karamell", grow = 7, glyph = "K", color = LCYAN },    -- конфета
+  { name = "mus",      grow = 8, glyph = "M", color = LGRAY },    -- мышь
+  { name = "frosk",    grow = 9, glyph = "F", color = GREEN },    -- лягушка
+}
 
 -- Направления движения
 local DIRS = {
@@ -25,10 +51,27 @@ local DIRS = {
 local OPPOSITE = { up = "down", down = "up", left = "right", right = "left" }
 
 -- Всё состояние игры в одной глобальной таблице G — так его удобно
--- проверять в тестах.
-G = { best = 0 }
+-- проверять в тестах. Состояния (G.state):
+--   intro — вопрос «Vil du ha instruksjoner? (J/N)»
+--   help  — экран с инструкцией
+--   play  — игра
+--   over  — змея погибла, вопрос «Nytt spill? (J/N)»
+--   win   — змея заняла всё поле, тот же вопрос
+--   bye   — игрок ответил N, программа завершается
+G = { best = 0, speed = START_SPEED }
 
--- Положить еду в случайную свободную клетку.
+-- Скорость 1..9 -> задержка между шагами в тактах (такт = 1/20 с):
+-- скорость 1 — шаг раз в 9 тактов, скорость 9 — шаг каждый такт.
+function delay_for(speed) return 10 - speed end
+
+function set_speed(s)
+  if s < MIN_SPEED then s = MIN_SPEED end
+  if s > MAX_SPEED then s = MAX_SPEED end
+  G.speed = s
+  G.delay = delay_for(s)
+end
+
+-- Положить случайную еду в случайную свободную клетку.
 function place_food()
   local busy = {}
   for _, s in ipairs(G.snake) do busy[s.y * W + s.x] = true end
@@ -38,23 +81,25 @@ function place_food()
       if not busy[y * W + x] then free[#free + 1] = { x = x, y = y } end
     end
   end
-  if #free == 0 then -- змейка заняла всё поле — победа
+  if #free == 0 then -- змея заняла всё поле — победа
     G.food = nil
     G.state = "win"
     return
   end
-  G.food = free[math.random(#free)]
+  local cell = free[math.random(#free)]
+  G.food = { x = cell.x, y = cell.y, kind = math.random(#FOODS) }
 end
 
 function new_game()
-  -- Змейка из 3 клеток в центре поля, голова — первый элемент.
+  -- Змея из 3 клеток в центре поля, голова — первый элемент.
   local cx, cy = W // 2, H // 2
   G.snake = { { x = cx, y = cy }, { x = cx - 1, y = cy }, { x = cx - 2, y = cy } }
   G.dir, G.next_dir = "right", "right"
-  G.score = 0
+  G.score = 0  -- очки = сумма прироста съеденной еды
+  G.grow = 0   -- на сколько клеток змея ещё должна вырасти
   G.timer = 0
-  G.delay = START_DELAY
   G.state = "play"
+  set_speed(G.speed)
   place_food()
 end
 
@@ -63,7 +108,7 @@ function game_over()
   if G.score > G.best then G.best = G.score end
 end
 
--- Один шаг змейки на одну клетку.
+-- Один шаг змеи на одну клетку.
 function step()
   G.dir = G.next_dir
   local d = DIRS[G.dir]
@@ -75,35 +120,57 @@ function step()
 
   local eating = G.food ~= nil and nx == G.food.x and ny == G.food.y
 
-  -- Удар о себя. Если не едим, хвост в этот шаг уйдёт, поэтому
-  -- в последнюю клетку хвоста заходить можно.
-  local last = eating and #G.snake or #G.snake - 1
+  -- Удар о себя. Если змея сейчас не растёт, хвост в этот шаг уйдёт,
+  -- поэтому в последнюю клетку хвоста заходить можно.
+  local tail_stays = eating or G.grow > 0
+  local last = tail_stays and #G.snake or #G.snake - 1
   for i = 1, last do
     if G.snake[i].x == nx and G.snake[i].y == ny then return game_over() end
   end
 
   table.insert(G.snake, 1, { x = nx, y = ny }) -- новая голова
   if eating then
-    G.score = G.score + 1
-    -- каждые 5 очков змейка ускоряется
-    if G.score % 5 == 0 and G.delay > 1 then G.delay = G.delay - 1 end
-    place_food()
+    local food = FOODS[G.food.kind]
+    G.score = G.score + food.grow
+    G.grow = G.grow + food.grow
+  end
+  if G.grow > 0 then
+    G.grow = G.grow - 1   -- растём: хвост остаётся на месте
   else
     table.remove(G.snake) -- хвост уходит
   end
+  if eating then place_food() end
 end
 
 -- ---------- Функции, которые вызывает ядро ----------
 
 function init()
   new_game()
-  G.state = "title"
+  G.state = "intro"
 end
 
 function update(key)
-  if G.state ~= "play" then
-    -- Заставка, проигрыш или победа: Enter начинает новую игру.
-    if key == "enter" then new_game() end
+  -- Скорость можно менять в любой момент.
+  if key == "plus" then set_speed(G.speed + 1) end
+  if key == "minus" then set_speed(G.speed - 1) end
+
+  local yes = key == "yes" or key == "enter"
+
+  if G.state == "intro" then
+    if yes then G.state = "help"
+    elseif key == "no" then new_game() end
+    return
+  elseif G.state == "help" then
+    if key and key ~= "plus" and key ~= "minus" then new_game() end
+    return
+  elseif G.state == "over" or G.state == "win" then
+    if yes then new_game()
+    elseif key == "no" then
+      G.state = "bye"
+      quit()
+    end
+    return
+  elseif G.state == "bye" then
     return
   end
 
@@ -128,6 +195,19 @@ local function center(y, str, fg, bg)
   text(x, y, str, fg, bg)
 end
 
+local HELP = {
+  " INSTRUKSJONER                              ",
+  "                                            ",
+  " Styr slangen med piltastene.               ",
+  " Spis mat for a vokse. Hver matsort gir     ",
+  " ulik vekst: tulipan gir 1, frosk gir 9.    ",
+  " Ikke treff veggen eller deg selv -         ",
+  " du har bare ett liv!                       ",
+  " + og - endrer farten.                      ",
+  "                                            ",
+  " Trykk en tast for a starte.                ",
+}
+
 function draw()
   cls(BLACK)
 
@@ -135,8 +215,13 @@ function draw()
   fill(FIELD_X - 2, FIELD_Y - 1, W * 2 + 4, H + 2, DGRAY, DGRAY)
   fill(FIELD_X, FIELD_Y, W * 2, H, LGRAY, BLACK)
 
-  -- Еда и змейка
-  if G.food then cell(G.food.x, G.food.y, "<>", RED, BLACK) end
+  -- Еда: буква и прирост, например «F9» — лягушка
+  if G.food then
+    local f = FOODS[G.food.kind]
+    cell(G.food.x, G.food.y, f.glyph .. f.grow, f.color, BLACK)
+  end
+
+  -- Змея
   for i = #G.snake, 1, -1 do
     local s = G.snake[i]
     if i == 1 then
@@ -148,24 +233,35 @@ function draw()
 
   -- Боковая панель
   local px = FIELD_X + W * 2 + 4
-  text(px, 2, "S N A K E", YELLOW)
-  text(px, 4, "Score: " .. G.score, WHITE)
-  text(px, 5, "Best:  " .. G.best, WHITE)
-  text(px, 6, "Speed: " .. (START_DELAY - G.delay + 1), WHITE)
-  text(px, 9, "Arrows/WASD", LGRAY)
-  text(px, 10, "  - move", LGRAY)
-  text(px, 11, "Enter - start", LGRAY)
-  text(px, 12, "Esc/Q - quit", LGRAY)
+  text(px, 1, "S N A K E", YELLOW)
+  text(px, 2, "R.A.Lauritzsen", DGRAY)
+  text(px, 3, "1984", DGRAY)
+  text(px, 5, "Poeng:  " .. G.score, WHITE)
+  text(px, 6, "Rekord: " .. G.best, WHITE)
+  text(px, 7, "Lengde: " .. #G.snake, WHITE)
+  text(px, 8, "Fart:   " .. G.speed, WHITE)
+  text(px, 10, "Mat (vekst):", LGRAY)
+  for i, f in ipairs(FOODS) do
+    text(px, 10 + i, f.glyph .. f.grow, f.color)
+    text(px + 3, 10 + i, f.name, LGRAY)
+  end
+  text(px, 21, "+/-  fart", LGRAY)
+  text(px, 22, "Esc  slutt", LGRAY)
 
   -- Сообщения поверх поля
-  if G.state == "title" then
-    center(10, " SNAKE (Blockade, 1976) ", YELLOW, BLACK)
-    center(12, " Press ENTER to start ", WHITE, BLACK)
+  if G.state == "intro" then
+    center(10, " Vil du ha instruksjoner? (J/N) ", YELLOW, BLUE)
+  elseif G.state == "help" then
+    for i, line in ipairs(HELP) do
+      center(4 + i, line, i == 1 and YELLOW or WHITE, BLUE)
+    end
   elseif G.state == "over" then
-    center(10, " GAME OVER ", WHITE, RED)
-    center(12, " Press ENTER to play again ", WHITE, BLACK)
+    center(10, " Slangen er dod! ", WHITE, RED)
+    center(12, " Nytt spill? (J/N) ", YELLOW, BLACK)
   elseif G.state == "win" then
-    center(10, " YOU WIN! ", BLACK, YELLOW)
-    center(12, " Press ENTER to play again ", WHITE, BLACK)
+    center(10, " Gratulerer! ", BLACK, YELLOW)
+    center(12, " Nytt spill? (J/N) ", YELLOW, BLACK)
+  elseif G.state == "bye" then
+    center(10, " Ha det bra! ", WHITE, BLACK)
   end
 end
