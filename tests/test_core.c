@@ -78,6 +78,28 @@ static void test_keys_reach_script(void) {
     engine_free(e);
 }
 
+static void test_new_keys_and_quit(void) {
+    char err[256];
+    Engine *e = make_script("function init() end\n"
+                            "function update(k) last = k; if k == 'no' then quit() end end\n"
+                            "function draw() end\n", err, sizeof err);
+    if (!e) { CHECK(0); return; }
+    engine_push_key(e, KEY_PLUS);
+    engine_tick(e);
+    CHECK(val(e, "last == 'plus'"));
+    engine_push_key(e, KEY_MINUS);
+    engine_tick(e);
+    CHECK(val(e, "last == 'minus'"));
+    engine_push_key(e, KEY_YES);
+    engine_tick(e);
+    CHECK(val(e, "last == 'yes'") && !engine_quit_requested(e));
+    engine_push_key(e, KEY_NO);
+    engine_tick(e);
+    CHECK(val(e, "last == 'no'"));
+    CHECK(engine_quit_requested(e)); /* скрипт вызвал quit() */
+    engine_free(e);
+}
+
 static void test_key_queue_overflow(void) {
     char err[256];
     int i;
@@ -142,6 +164,7 @@ void suite_core(void) {
     RUN(test_hash_changes);
     RUN(test_script_draws);
     RUN(test_keys_reach_script);
+    RUN(test_new_keys_and_quit);
     RUN(test_key_queue_overflow);
     RUN(test_syntax_error_reported);
     RUN(test_missing_function_reported);
