@@ -15,17 +15,19 @@ end
 local function copy_state()
   return {
     state = G.state, score = G.score, best = G.best, len = #G.snake,
-    hx = G.snake[1].x, hy = G.snake[1].y,
+    hx = G.snake[1].x, hy = G.snake[1].y, grow = G.grow,
   }
 end
 
 function check_invariants()
-  local valid = { title = true, play = true, over = true, win = true }
+  local valid = { intro = true, help = true, play = true, over = true, win = true, bye = true }
   if not valid[G.state] then return fail("неизвестное состояние " .. tostring(G.state)) end
 
-  -- 1. Длина змейки = 3 + количество съеденной еды
-  if #G.snake ~= 3 + G.score then
-    return fail(("длина %d, а очков %d"):format(#G.snake, G.score))
+  -- 1. Длина змеи плюс ещё не выросшая часть = 3 + сумма прироста
+  --    съеденной еды (очки равны этой сумме)
+  if G.grow < 0 then return fail("отрицательный запас роста") end
+  if #G.snake + G.grow ~= 3 + G.score then
+    return fail(("длина %d + запас %d, а очков %d"):format(#G.snake, G.grow, G.score))
   end
 
   -- 2. Все клетки змейки внутри поля и не повторяются
@@ -53,20 +55,22 @@ function check_invariants()
     local f = G.food
     if f.x < 0 or f.x >= W or f.y < 0 or f.y >= H then return fail("еда вне поля") end
     if seen[f.y * W + f.x] then return fail(("еда на змейке в (%d,%d)"):format(f.x, f.y)) end
+    if not FOODS[f.kind] then return fail("неизвестный вид еды " .. tostring(f.kind)) end
   end
 
-  -- 5. Скорость соответствует очкам: каждые 5 очков задержка на 1 меньше
-  local want = math.max(1, 4 - G.score // 5)
-  if G.delay ~= want then return fail(("задержка %d, ожидалась %d"):format(G.delay, want)) end
+  -- 5. Скорость в пределах 1..9 и задержка ей соответствует
+  if G.speed < MIN_SPEED or G.speed > MAX_SPEED then return fail("скорость вне 1..9") end
+  if G.delay ~= delay_for(G.speed) then return fail(("задержка %d при скорости %d"):format(G.delay, G.speed)) end
 
   -- 6. Рекорд не меньше счёта после проигрыша и никогда не уменьшается
-  if G.state == "over" and G.best < G.score then return fail("рекорд меньше счёта") end
+  local finished = G.state == "over" or G.state == "win" or G.state == "bye"
+  if finished and G.best < G.score then return fail("рекорд меньше счёта") end
 
   if prev then
     if G.best < prev.best then return fail("рекорд уменьшился") end
     if prev.state == "play" and G.state == "play" then
       -- 7. За один такт голова сдвигается не больше чем на 1 клетку,
-      --    а длина растёт не больше чем на 1
+      --    а длина растёт не больше чем на 1 (даже после лягушки — постепенно)
       local d = math.abs(G.snake[1].x - prev.hx) + math.abs(G.snake[1].y - prev.hy)
       if d > 1 then return fail("голова прыгнула на " .. d .. " клеток") end
       if #G.snake < prev.len or #G.snake > prev.len + 1 then

@@ -36,10 +36,11 @@ static unsigned long ex_seed;
  * случайная клавиша, а иногда ход «бота», который ведёт змейку к еде
  * (tests/bot.lua) — так змейка растёт и попадает в сложные ситуации. */
 static int generate_key(Engine *e) {
-    static const int keys[] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER};
+    static const int keys[] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER,
+                               KEY_PLUS, KEY_MINUS, KEY_YES, KEY_NO};
     int r = next_rand(100);
     if (r < 60) return KEY_NONE;
-    if (r < 70) return keys[next_rand(5)];
+    if (r < 70) return keys[next_rand(9)];
     return (int)val(e, "bot()");
 }
 
@@ -86,7 +87,8 @@ static int shrink(unsigned long seed, int *keys, int total, const char *prop) {
 }
 
 static void print_example(unsigned long seed, const int *keys, int n) {
-    static const char *names[] = {"-", "up", "down", "left", "right", "enter", "quit"};
+    static const char *names[] = {"-", "up", "down", "left", "right", "enter",
+                                  "plus", "minus", "yes", "no", "quit"};
     int i;
     printf("    контрпример: seed=%lu, %d тактов, нажатия:", seed, n);
     for (i = 0; i < n; i++)
@@ -144,11 +146,12 @@ static void test_invariants_hold(int runs) {
 
 /* Проверка самого механизма: заведомо ложное свойство «голова никогда
  * не заходит в правую часть поля (x >= 20)» должно быть опровергнуто,
- * а контрпример уменьшен до одного нажатия — Enter (дальше змейка
- * сама доедет до x = 20, двигаясь вправо). */
+ * а контрпример уменьшен до 1–2 нажатий: N (без инструкции) или
+ * J + любая клавиша (через инструкцию). Дальше змея сама доедет до
+ * x = 20, двигаясь вправо. */
 static void test_shrinking_finds_minimal_example(void) {
     int presses = check_property("G.snake[1].x < 20", 50, 1);
-    CHECK(presses == 1);
+    CHECK(presses >= 1 && presses <= 2);
 }
 
 static int prop_runs;
