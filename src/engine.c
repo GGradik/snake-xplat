@@ -5,13 +5,15 @@
  * Lua-скрипт игры должен определить три функции:
  *   init()        — вызывается один раз при старте;
  *   update(key)   — каждый такт (key: "up", "down", "left", "right",
- *                   "enter" или nil, если ничего не нажато);
+ *                   "enter", "plus", "minus", "yes", "no" или nil,
+ *                   если ничего не нажато);
  *   draw()        — каждый такт после update(), рисует кадр.
  *
  * Скрипту доступны функции рисования:
  *   cls([bg])                        — очистить экран;
  *   text(x, y, str [, fg [, bg]])    — вывести строку;
  *   fill(x, y, w, h [, fg [, bg [, ch]]]) — закрасить прямоугольник.
+ * и функция quit() — попросить ядро завершить программу.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +29,7 @@ struct Engine {
     Screen screen;
     int queue[KEY_QUEUE_SIZE]; /* кольцевая очередь клавиш */
     int qhead, qlen;
+    int quit;                  /* скрипт вызвал quit() */
     char error[512];
 };
 
@@ -108,6 +111,11 @@ static int l_fill(lua_State *L) {
     return 0;
 }
 
+static int l_quit(lua_State *L) {
+    self(L)->quit = 1;
+    return 0;
+}
+
 /* ---------- Вспомогательное ---------- */
 
 /* Добавляет к ошибке стек вызовов Lua — так проще найти ошибку в скрипте. */
@@ -160,7 +168,8 @@ static void open_libs(lua_State *L) {
 
 static void register_api(Engine *e) {
     static const luaL_Reg api[] = {
-        {"cls", l_cls}, {"text", l_text}, {"fill", l_fill}, {NULL, NULL}};
+        {"cls", l_cls}, {"text", l_text}, {"fill", l_fill}, {"quit", l_quit},
+        {NULL, NULL}};
     lua_pushglobaltable(e->L);
     lua_pushlightuserdata(e->L, e);
     luaL_setfuncs(e->L, api, 1); /* каждая функция получает Engine* как upvalue */
@@ -216,12 +225,15 @@ static int pop_key(Engine *e) {
 }
 
 int engine_tick(Engine *e) {
-    static const char *names[] = {NULL, "up", "down", "left", "right", "enter", NULL};
+    static const char *names[] = {NULL, "up", "down", "left", "right", "enter",
+                                  "plus", "minus", "yes", "no", NULL};
     int key = pop_key(e);
     return call_global(e, "update", names[key]) && call_global(e, "draw", NULL);
 }
 
 const Screen *engine_screen(const Engine *e) { return &e->screen; }
+
+int engine_quit_requested(const Engine *e) { return e->quit; }
 
 const char *engine_error(const Engine *e) { return e->error; }
 

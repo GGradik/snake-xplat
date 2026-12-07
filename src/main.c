@@ -40,6 +40,12 @@ static void frame(void) {
         next_tick += TICK_MS;
         if (!engine_tick(game)) fail(engine_error(game));
         plat_present(engine_screen(game));
+        if (engine_quit_requested(game)) { /* игрок ответил N на «Nytt spill?» */
+            running = 0;
+#ifdef __EMSCRIPTEN__
+            emscripten_cancel_main_loop(); /* в браузере оставляем последний кадр */
+#endif
+        }
     }
 }
 

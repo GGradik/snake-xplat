@@ -20,8 +20,12 @@ enum {
     C_DGRAY, C_LBLUE, C_LGREEN, C_LCYAN, C_LRED, C_LMAGENTA, C_YELLOW, C_WHITE
 };
 
-/* Логические клавиши — одинаковые для всех платформ. */
-enum { KEY_NONE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_QUIT };
+/* Логические клавиши — одинаковые для всех платформ.
+ * PLUS/MINUS — скорость, YES/NO — ответы J/N (Ja/Nei) как в оригинале. */
+enum {
+    KEY_NONE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER,
+    KEY_PLUS, KEY_MINUS, KEY_YES, KEY_NO, KEY_QUIT
+};
 
 /* Экран: символ и цветовой атрибут для каждой клетки. */
 typedef struct {
@@ -47,6 +51,9 @@ void engine_push_key(Engine *e, int key);
 /* Один такт игры: взять клавишу из очереди, вызвать update() и draw().
  * Возвращает 1 при успехе, 0 при ошибке в скрипте. */
 int engine_tick(Engine *e);
+
+/* Скрипт вызвал quit() — игрок решил выйти из игры. */
+int engine_quit_requested(const Engine *e);
 
 /* Экранный буфер, который нарисовала логика. */
 const Screen *engine_screen(const Engine *e);
