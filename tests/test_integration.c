@@ -10,14 +10,14 @@
  * Одинакова на всех платформах: x86-64, i386 (DOS), MIPS big-endian, WASM.
  * Если вы намеренно изменили логику или отрисовку — обновите значение
  * (тест напечатает новое). */
-#define GOLDEN_HASH 0x0221A045UL
+#define GOLDEN_HASH 0x6F8DEF7DUL
 
-/* Заставка -> игра ботом до проигрыша -> экран GAME OVER.
+/* Вопрос об инструкции (N) -> игра ботом до гибели -> «Slangen er dod!».
  * Бот (tests/bot.lua) «нажимает» клавишу только в такт перед шагом змейки.
  * Возвращает число сыгранных тактов. */
 static int play_full_game(Engine *e) {
     int t = 0;
-    ticks(e, KEY_ENTER, 1);
+    ticks(e, KEY_NO, 1); /* без инструкции */
     while (val(e, "G.state == 'play'") && t < 20000) {
         int key = val(e, "G.timer == G.delay - 1") ? (int)val(e, "bot()") : KEY_NONE;
         ticks(e, key, 1);
@@ -33,13 +33,13 @@ static void test_full_game(void) {
     unsigned long h = screen_hash(engine_screen(e));
     printf("    бот сыграл %d тактов, счёт %ld, хэш экрана 0x%08lX\n", t, score, h);
     CHECK(val(e, "G.state == 'over'"));
-    CHECK(score >= 5);                  /* бот должен успеть что-то съесть */
+    CHECK(score >= 20);                 /* бот должен успеть что-то съесть */
     CHECK(val(e, "G.best") == score);   /* рекорд обновился */
-    CHECK(engine_screen(e)->ch[10][28] == 'G'); /* на экране «GAME OVER» */
+    CHECK(engine_screen(e)->ch[10][25] == 'S'); /* на экране «Slangen er dod!» */
     CHECK(h == GOLDEN_HASH);            /* кадр совпадает с эталоном */
 
-    /* Новая игра после проигрыша: счёт сброшен, рекорд сохранён */
-    ticks(e, KEY_ENTER, 1);
+    /* «Nytt spill?» — J: новая игра, счёт сброшен, рекорд сохранён */
+    ticks(e, KEY_YES, 1);
     CHECK(val(e, "G.state == 'play'") && val(e, "G.score") == 0);
     CHECK(val(e, "G.best") == score);
     engine_free(e);
