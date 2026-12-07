@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Snake — кроссплатформенная ретро-игра</title>
+<title>Snake (1984) — порт ретро-игры</title>
 <style>
   body { margin: 0; background: #111; color: #aaa; font-family: monospace;
          display: flex; flex-direction: column; align-items: center; }
@@ -24,10 +24,12 @@
 <div class="pad">
   <span></span><button onclick="snakeKey(1)">&#9650;</button><span></span>
   <button onclick="snakeKey(3)">&#9664;</button><button onclick="snakeKey(2)">&#9660;</button><button onclick="snakeKey(4)">&#9654;</button>
-  <button class="enter" onclick="snakeKey(5)">ENTER — старт</button>
+  <button onclick="snakeKey(8)">J</button><button onclick="snakeKey(7)">&minus;</button><button onclick="snakeKey(6)">+</button>
+  <button class="enter" onclick="snakeKey(9)">N</button>
 </div>
-<p>Клавиатура: стрелки / WASD, Enter. Телефон: кнопки или свайпы по полю.</p>
-<p>C + Lua, скомпилировано в WebAssembly (Emscripten).</p>
+<p>Стрелки / WASD — поворот, + и &minus; — скорость, J / N — ответ «да» / «нет».</p>
+<p>Телефон: кнопки или свайпы по полю.</p>
+<p>Порт игры Snake (Roar A. Lauritzsen, 1984, DOS). C + Lua, WebAssembly.</p>
 <script>var Module = {};</script>
 {{{ SCRIPT }}}
 </body>

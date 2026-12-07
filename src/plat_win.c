@@ -54,6 +54,10 @@ int plat_key(void) {
         case VK_LEFT: case 'A': return KEY_LEFT;
         case VK_RIGHT: case 'D': return KEY_RIGHT;
         case VK_RETURN: case VK_SPACE: return KEY_ENTER;
+        case VK_OEM_PLUS: case VK_ADD: return KEY_PLUS;
+        case VK_OEM_MINUS: case VK_SUBTRACT: return KEY_MINUS;
+        case 'J': return KEY_YES;
+        case 'N': return KEY_NO;
         case VK_ESCAPE: case 'Q': return KEY_QUIT;
         }
     }

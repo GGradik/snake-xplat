@@ -61,6 +61,10 @@ int plat_key(void) {
     case 'a': case 'A': return KEY_LEFT;
     case 'd': case 'D': return KEY_RIGHT;
     case '\n': case '\r': case ' ': return KEY_ENTER;
+    case '+': case '=': return KEY_PLUS;
+    case '-': case '_': return KEY_MINUS;
+    case 'j': case 'J': return KEY_YES;
+    case 'n': case 'N': return KEY_NO;
     case 'q': case 'Q': return KEY_QUIT;
     }
     return KEY_NONE;

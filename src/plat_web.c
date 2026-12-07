@@ -22,11 +22,13 @@ EM_JS(void, js_init, (int w, int h), {
     ctx.textAlign = 'center';
     Module.snake = { ctx: ctx, cw: CW, ch: CH, keys: [] };
 
-    // Коды KEY_* из engine.h: 1 вверх, 2 вниз, 3 влево, 4 вправо, 5 Enter
+    // Коды KEY_* из engine.h: 1 вверх, 2 вниз, 3 влево, 4 вправо, 5 Enter,
+    // 6 «+», 7 «-», 8 J (да), 9 N (нет)
     var push = function(k) { Module.snake.keys.push(k); };
     window.snakeKey = push; // для экранных кнопок в index.html
     var map = { ArrowUp: 1, KeyW: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3,
-                ArrowRight: 4, KeyD: 4, Enter: 5, Space: 5 };
+                ArrowRight: 4, KeyD: 4, Enter: 5, Space: 5,
+                Equal: 6, NumpadAdd: 6, Minus: 7, NumpadSubtract: 7, KeyJ: 8, KeyN: 9 };
     window.addEventListener('keydown', function(e) {
         if (map[e.code]) { push(map[e.code]); e.preventDefault(); }
     });
