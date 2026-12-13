@@ -9,20 +9,50 @@
  */
 #include <conio.h>
 #include <dos.h>
+#include <dpmi.h>
+#include <go32.h>
 #include <keys.h>
 #include <pc.h>
+#include <string.h>
+#include <sys/movedata.h>
 #include <time.h>
 
 #include "platform.h"
+#include "font_cp866.h" /* картинки русских букв 8x16 (tools/make_font.py) */
+
+/* Загрузить в видеоадаптер картинки символов first..first+count-1.
+ * Функция BIOS int 10h, AX=1100h: ES:BP — адрес таблицы картинок,
+ * CX — сколько символов, DX — код первого, BH — байт на символ.
+ * Таблицу нужно сначала скопировать в обычную память DOS (__tb —
+ * буфер DJGPP в первом мегабайте), потому что BIOS 16-битный и не
+ * видит 32-битную память нашей программы. */
+static void load_glyphs(int first, int count, const unsigned char *glyphs) {
+    __dpmi_regs r;
+    dosmemput(glyphs, (size_t)count * 16, __tb);
+    memset(&r, 0, sizeof r);
+    r.x.ax = 0x1100;
+    r.h.bh = 16;              /* высота символа 16 точек */
+    r.h.bl = 0;               /* первый (основной) шрифт */
+    r.x.cx = (unsigned short)count;
+    r.x.dx = (unsigned short)first;
+    r.x.es = (unsigned short)(__tb >> 4);
+    r.x.bp = (unsigned short)(__tb & 0x0F);
+    __dpmi_int(0x10, &r);
+}
 
 int plat_init(void) {
     textmode(C80);              /* цветной текстовый режим 80x25 */
+    /* Русский шрифт: в DOS по умолчанию шрифт только английский
+     * (кодовая страница 437), а наш текст в кодировке CP866. */
+    load_glyphs(0x80, 48, font_80);   /* А–Я, а–п */
+    load_glyphs(0xE0, 18, font_e0);   /* р–я, Ё, ё */
     intensevideo();             /* яркие цвета фона вместо мигания */
     _setcursortype(_NOCURSOR);
     return 0;
 }
 
 void plat_quit(void) {
+    textmode(C80);              /* вернуть стандартный шрифт */
     blinkvideo();
     textattr(LIGHTGRAY);
     clrscr();
