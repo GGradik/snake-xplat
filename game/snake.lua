@@ -9,8 +9,10 @@
 --   * жизнь одна: змея погибает при первом столкновении;
 --   * после гибели — вопрос «Nytt spill?» (новая игра?), ответ N
 --     закрывает программу.
--- Тексты на экране норвежские, как в оригинале, но без букв æ/ø/å
--- (å -> a, ø -> o), чтобы они выводились одинаково на всех платформах.
+-- Тексты на экране переведены на русский (в оригинале — норвежский).
+-- Скрипт пишет их в UTF-8, ядро переводит в кодировку экрана CP866,
+-- а каждая платформа выводит русские буквы по-своему (см. src/cp866.h).
+-- Клавиши ответа остались как в оригинале: J (Ja — да) и N (Nei — нет).
 -- Чего нет в описании (размер поля, очки, прирост орехов, яблок и конфет,
 -- остальные 4 вида еды) — восстановлено самостоятельно, см. README.
 --
@@ -27,20 +29,20 @@ local FIELD_X, FIELD_Y = 2, 2 -- где поле начинается на эк�
 MIN_SPEED, MAX_SPEED = 1, 9
 local START_SPEED = 5
 
--- 9 видов еды: название (норв.), прирост длины, буква на экране, цвет.
+-- 9 видов еды: название, прирост длины, буква на экране, цвет.
 -- Тюльпан (1) и лягушка (9) — из описания оригинала; орехи, яблоки и
 -- конфеты в оригинале есть, их прирост выбран нами; остальные 4 вида
 -- придуманы, чтобы получилось 9.
 FOODS = {
-  { name = "tulipan",  grow = 1, glyph = "T", color = LMAGENTA }, -- тюльпан
-  { name = "blad",     grow = 2, glyph = "B", color = LGREEN },   -- лист
-  { name = "nott",     grow = 3, glyph = "N", color = BROWN },    -- орех
-  { name = "plomme",   grow = 4, glyph = "P", color = MAGENTA },  -- слива
-  { name = "eple",     grow = 5, glyph = "E", color = LRED },     -- яблоко
-  { name = "gulrot",   grow = 6, glyph = "G", color = YELLOW },   -- морковь
-  { name = "karamell", grow = 7, glyph = "K", color = LCYAN },    -- конфета
-  { name = "mus",      grow = 8, glyph = "M", color = LGRAY },    -- мышь
-  { name = "frosk",    grow = 9, glyph = "F", color = GREEN },    -- лягушка
+  { name = "тюльпан", grow = 1, glyph = "Т", color = LMAGENTA },
+  { name = "лист",    grow = 2, glyph = "Л", color = LGREEN },
+  { name = "орех",    grow = 3, glyph = "О", color = BROWN },
+  { name = "слива",   grow = 4, glyph = "С", color = MAGENTA },
+  { name = "яблоко",  grow = 5, glyph = "Я", color = LRED },
+  { name = "морковь", grow = 6, glyph = "М", color = YELLOW },
+  { name = "конфета", grow = 7, glyph = "К", color = LCYAN },
+  { name = "гриб",    grow = 8, glyph = "Г", color = LGRAY },
+  { name = "лягушка", grow = 9, glyph = "Ж", color = GREEN }, -- «жаба»: Л уже занята
 }
 
 -- Направления движения
@@ -52,10 +54,10 @@ local OPPOSITE = { up = "down", down = "up", left = "right", right = "left" }
 
 -- Всё состояние игры в одной глобальной таблице G — так его удобно
 -- проверять в тестах. Состояния (G.state):
---   intro — вопрос «Vil du ha instruksjoner? (J/N)»
+--   intro — вопрос «Показать инструкцию? (J/N)»
 --   help  — экран с инструкцией
 --   play  — игра
---   over  — змея погибла, вопрос «Nytt spill? (J/N)»
+--   over  — змея погибла, вопрос «Новая игра? (J/N)»
 --   win   — змея заняла всё поле, тот же вопрос
 --   bye   — игрок ответил N, программа завершается
 G = { best = 0, speed = START_SPEED }
@@ -191,23 +193,26 @@ local function cell(x, y, str, fg, bg)
   text(FIELD_X + x * 2, FIELD_Y + y, str, fg, bg)
 end
 
+-- Вывести строку по центру поля. Длина считается в символах
+-- (utf8.len), а не в байтах: русская буква в UTF-8 занимает 2 байта.
 local function center(y, str, fg, bg)
-  local x = FIELD_X + W - #str // 2
+  local x = FIELD_X + W - utf8.len(str) // 2
   text(x, y, str, fg, bg)
 end
 
 local HELP = {
-  " INSTRUKSJONER                              ",
-  "                                            ",
-  " Styr slangen med piltastene.               ",
-  " Spis mat for a vokse. Hver matsort gir     ",
-  " ulik vekst: tulipan gir 1, frosk gir 9.    ",
-  " Ikke treff veggen eller deg selv -         ",
-  " du har bare ett liv!                       ",
-  " + og - endrer farten.                      ",
-  "                                            ",
-  " Trykk en tast for a starte.                ",
+  "ИНСТРУКЦИЯ",
+  "",
+  "Управляйте змеёй стрелками.",
+  "Ешьте еду, чтобы расти. Разная еда",
+  "даёт разный рост: тюльпан - 1, лягушка - 9.",
+  "Не врезайтесь в стену и в себя -",
+  "жизнь всего одна!",
+  "+ и - меняют скорость.",
+  "",
+  "Нажмите любую клавишу, чтобы начать.",
 }
+local HELP_W = 45 -- ширина синей плашки с инструкцией
 
 function draw()
   cls(BLACK)
@@ -216,7 +221,7 @@ function draw()
   fill(FIELD_X - 2, FIELD_Y - 1, W * 2 + 4, H + 2, DGRAY, DGRAY)
   fill(FIELD_X, FIELD_Y, W * 2, H, LGRAY, BLACK)
 
-  -- Еда: буква и прирост, например «F9» — лягушка
+  -- Еда: буква и прирост, например «Ж9» — лягушка
   if G.food then
     local f = FOODS[G.food.kind]
     cell(G.food.x, G.food.y, f.glyph .. f.grow, f.color, BLACK)
@@ -234,35 +239,37 @@ function draw()
 
   -- Боковая панель
   local px = FIELD_X + W * 2 + 4
-  text(px, 1, "S N A K E", YELLOW)
+  text(px, 1, "З М Е Й К А", YELLOW)
   text(px, 2, "R.A.Lauritzsen", DGRAY)
   text(px, 3, "1984", DGRAY)
-  text(px, 5, "Poeng:  " .. G.score, WHITE)
-  text(px, 6, "Rekord: " .. G.best, WHITE)
-  text(px, 7, "Lengde: " .. #G.snake, WHITE)
-  text(px, 8, "Fart:   " .. G.speed, WHITE)
-  text(px, 10, "Mat (vekst):", LGRAY)
+  text(px, 5, "Очки:   " .. G.score, WHITE)
+  text(px, 6, "Рекорд: " .. G.best, WHITE)
+  text(px, 7, "Длина:  " .. #G.snake, WHITE)
+  text(px, 8, "Скорость: " .. G.speed, WHITE)
+  text(px, 10, "Еда (рост):", LGRAY)
   for i, f in ipairs(FOODS) do
     text(px, 10 + i, f.glyph .. f.grow, f.color)
     text(px + 3, 10 + i, f.name, LGRAY)
   end
-  text(px, 21, "+/-  fart", LGRAY)
-  text(px, 22, "Esc  slutt", LGRAY)
+  text(px, 21, "+/-  скорость", LGRAY)
+  text(px, 22, "Esc  выход", LGRAY)
 
   -- Сообщения поверх поля
   if G.state == "intro" then
-    center(10, " Vil du ha instruksjoner? (J/N) ", YELLOW, BLUE)
+    center(10, " Показать инструкцию? (J - да, N - нет) ", YELLOW, BLUE)
   elseif G.state == "help" then
     for i, line in ipairs(HELP) do
-      center(4 + i, line, i == 1 and YELLOW or WHITE, BLUE)
+      -- дополнить пробелами до общей ширины, чтобы плашка была ровной
+      local padded = " " .. line .. string.rep(" ", HELP_W - 1 - utf8.len(line))
+      center(4 + i, padded, i == 1 and YELLOW or WHITE, BLUE)
     end
   elseif G.state == "over" then
-    center(10, " Slangen er dod! ", WHITE, RED)
-    center(12, " Nytt spill? (J/N) ", YELLOW, BLACK)
+    center(10, " Змея погибла! ", WHITE, RED)
+    center(12, " Новая игра? (J - да, N - нет) ", YELLOW, BLACK)
   elseif G.state == "win" then
-    center(10, " Gratulerer! ", BLACK, YELLOW)
-    center(12, " Nytt spill? (J/N) ", YELLOW, BLACK)
+    center(10, " Поздравляем! ", BLACK, YELLOW)
+    center(12, " Новая игра? (J - да, N - нет) ", YELLOW, BLACK)
   elseif G.state == "bye" then
-    center(10, " Ha det bra! ", WHITE, BLACK)
+    center(10, " До свидания! ", WHITE, BLACK)
   end
 end
