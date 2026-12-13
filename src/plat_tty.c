@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "platform.h"
+#include "cp866.h"
 
 static struct termios saved; /* настройки терминала до запуска игры */
 
@@ -83,6 +84,18 @@ void plat_sleep(int ms) {
     nanosleep(&ts, NULL);
 }
 
+/* Записать символ Юникода в UTF-8 (терминалы Linux работают в UTF-8):
+ * ASCII — 1 байт, русские буквы — 2 байта. */
+static char *put_utf8(char *p, unsigned code) {
+    if (code < 0x80) {
+        *p++ = (char)code;
+    } else {
+        *p++ = (char)(0xC0 | (code >> 6));
+        *p++ = (char)(0x80 | (code & 0x3F));
+    }
+    return p;
+}
+
 void plat_present(const Screen *s) {
     /* Собираем весь кадр в одну строку и выводим одним write — без мерцания. */
     static char out[SCREEN_W * SCREEN_H * 24];
@@ -99,7 +112,7 @@ void plat_present(const Screen *s) {
                              (bg & 8 ? 100 : 40) + ansi[bg & 7]);
                 last = a;
             }
-            *p++ = (char)s->ch[y][x];
+            p = put_utf8(p, cp866_to_unicode(s->ch[y][x]));
         }
         if (y < SCREEN_H - 1) p += sprintf(p, "\033[0m\r\n"), last = -1;
     }

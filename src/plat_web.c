@@ -64,7 +64,11 @@ EM_JS(void, js_present, (const unsigned char *chars, const unsigned char *attrs,
             ctx.fillRect(x * s.cw, y * s.ch, s.cw, s.ch);
             if (c !== 32) {
                 ctx.fillStyle = pal[a & 15];
-                ctx.fillText(String.fromCharCode(c), x * s.cw + s.cw / 2, y * s.ch + s.ch / 2 + 1);
+                // CP866 -> Юникод: А–п 0x80–0xAF, р–я 0xE0–0xEF, Ё 0xF0, ё 0xF1
+                var u = c < 0x80 ? c : c <= 0xAF ? 0x410 + c - 0x80 :
+                        (c >= 0xE0 && c <= 0xEF) ? 0x440 + c - 0xE0 :
+                        c === 0xF0 ? 0x401 : c === 0xF1 ? 0x451 : 63;
+                ctx.fillText(String.fromCharCode(u), x * s.cw + s.cw / 2, y * s.ch + s.ch / 2 + 1);
             }
         }
     }

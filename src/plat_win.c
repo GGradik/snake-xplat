@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include "platform.h"
+#include "cp866.h"
 
 static HANDLE out, in;
 static DWORD saved_mode;
@@ -75,8 +76,8 @@ void plat_present(const Screen *s) {
     int x, y;
     for (y = 0; y < SCREEN_H; y++)
         for (x = 0; x < SCREEN_W; x++) {
-            buf[y * SCREEN_W + x].Char.AsciiChar = (CHAR)s->ch[y][x];
+            buf[y * SCREEN_W + x].Char.UnicodeChar = (WCHAR)cp866_to_unicode(s->ch[y][x]);
             buf[y * SCREEN_W + x].Attributes = s->attr[y][x];
         }
-    WriteConsoleOutputA(out, buf, size, origin, &rect);
+    WriteConsoleOutputW(out, buf, size, origin, &rect); /* W — Юникод, русские буквы */
 }
