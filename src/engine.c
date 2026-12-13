@@ -62,6 +62,34 @@ void screen_fill(Screen *s, int x, int y, int w, int h, int ch, int attr) {
     }
 }
 
+/* UTF-8 -> CP866. В UTF-8 русская буква занимает 2 байта:
+ * 110xxxxx 10xxxxxx; из них собирается номер символа в Юникоде. */
+void utf8_to_cp866(const char *in, char *out, int max) {
+    const unsigned char *p = (const unsigned char *)in;
+    int n = 0;
+    while (*p && n < max - 1) {
+        unsigned code, c;
+        if (*p < 0x80) {                        /* ASCII — 1 байт */
+            code = *p++;
+        } else if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) { /* 2 байта */
+            code = ((unsigned)(p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+            p += 2;
+        } else {                                /* 3–4 байта или ошибка: пропустить */
+            p++;
+            while ((*p & 0xC0) == 0x80) p++;
+            code = '?';
+        }
+        if (code < 0x80) c = code;
+        else if (code >= 0x0410 && code <= 0x043F) c = 0x80 + (code - 0x0410); /* А–п */
+        else if (code >= 0x0440 && code <= 0x044F) c = 0xE0 + (code - 0x0440); /* р–я */
+        else if (code == 0x0401) c = 0xF0;      /* Ё */
+        else if (code == 0x0451) c = 0xF1;      /* ё */
+        else c = '?';
+        out[n++] = (char)c;
+    }
+    out[n] = '\0';
+}
+
 /* FNV-1a: одинаковый результат на любой платформе, т.к. считаем в 32 битах. */
 unsigned long screen_hash(const Screen *s) {
     unsigned long h = 2166136261UL;
@@ -96,7 +124,9 @@ static int l_text(lua_State *L) {
     int x = (int)luaL_checkinteger(L, 1);
     int y = (int)luaL_checkinteger(L, 2);
     const char *str = luaL_checkstring(L, 3);
-    screen_text(&self(L)->screen, x, y, str, make_attr(L, 4, 5));
+    char buf[SCREEN_W * 2 + 1];          /* длиннее строки экрана не бывает */
+    utf8_to_cp866(str, buf, sizeof buf); /* скрипт пишет в UTF-8 */
+    screen_text(&self(L)->screen, x, y, buf, make_attr(L, 4, 5));
     return 0;
 }
 

@@ -75,6 +75,11 @@ unsigned long screen_hash(const Screen *s);
 /* Низкоуровневые операции с буфером (используются и из Lua, и в тестах). */
 void screen_clear(Screen *s, int attr);
 void screen_text(Screen *s, int x, int y, const char *str, int attr);
+
+/* Перевести строку UTF-8 в кодировку экрана CP866 (см. cp866.h):
+ * русские буквы — в один байт, неизвестные символы — в '?'.
+ * В out помещается не больше max-1 символов и завершающий ноль. */
+void utf8_to_cp866(const char *in, char *out, int max);
 void screen_fill(Screen *s, int x, int y, int w, int h, int ch, int attr);
 
 #endif
