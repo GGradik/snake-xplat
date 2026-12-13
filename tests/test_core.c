@@ -43,6 +43,24 @@ static void test_fill_clips(void) {
     CHECK(s.ch[0][0] == '#' && s.ch[SCREEN_H - 1][SCREEN_W - 1] == '#');
 }
 
+static void test_utf8_to_cp866(void) {
+    char out[32];
+    /* «Привет, ёЁ!» — русские буквы становятся однобайтовыми кодами CP866 */
+    utf8_to_cp866("Привет, ёЁ!", out, sizeof out);
+    CHECK((unsigned char)out[0] == 0x8F);   /* П */
+    CHECK((unsigned char)out[1] == 0xE0);   /* р */
+    CHECK((unsigned char)out[2] == 0xA8);   /* и */
+    CHECK((unsigned char)out[5] == 0xE2);   /* т */
+    CHECK(out[6] == ',' && out[7] == ' ');  /* ASCII без изменений */
+    CHECK((unsigned char)out[8] == 0xF1);   /* ё */
+    CHECK((unsigned char)out[9] == 0xF0);   /* Ё */
+    CHECK(out[10] == '!' && out[11] == '\0');
+    utf8_to_cp866("a\xE2\x82\xAC" "b", out, sizeof out); /* «€» нет в CP866 -> '?' */
+    CHECK(out[0] == 'a' && out[1] == '?' && out[2] == 'b' && out[3] == '\0');
+    utf8_to_cp866("абвгд", out, 3);                 /* обрезка по размеру */
+    CHECK((unsigned char)out[1] == 0xA1 && out[2] == '\0');
+}
+
 static void test_hash_changes(void) {
     Screen a, b;
     screen_clear(&a, 7);
@@ -60,6 +78,20 @@ static void test_script_draws(void) {
     CHECK(engine_tick(e));
     CHECK(engine_screen(e)->ch[0][0] == 'h');
     CHECK(engine_screen(e)->attr[0][1] == 0x1E); /* фон 1, цвет 14 */
+    engine_free(e);
+}
+
+static void test_script_draws_russian(void) {
+    char err[256];
+    Engine *e = make_script("function init() end\n"
+                            "function update() end\n"
+                            "function draw() cls() text(0, 0, 'Да!') end\n", err, sizeof err);
+    if (!e) { CHECK(0); return; }
+    CHECK(engine_tick(e));
+    /* строка из Lua (UTF-8) записана в буфер в CP866, по байту на букву */
+    CHECK(engine_screen(e)->ch[0][0] == 0x84); /* Д */
+    CHECK(engine_screen(e)->ch[0][1] == 0xA0); /* а */
+    CHECK(engine_screen(e)->ch[0][2] == '!');
     engine_free(e);
 }
 
@@ -161,8 +193,10 @@ void suite_core(void) {
     RUN(test_clear_fills_spaces);
     RUN(test_text_writes_and_clips);
     RUN(test_fill_clips);
+    RUN(test_utf8_to_cp866);
     RUN(test_hash_changes);
     RUN(test_script_draws);
+    RUN(test_script_draws_russian);
     RUN(test_keys_reach_script);
     RUN(test_new_keys_and_quit);
     RUN(test_key_queue_overflow);

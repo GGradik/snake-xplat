@@ -120,7 +120,7 @@ static void test_nine_kinds_of_food(void) {
         snprintf(expr, sizeof expr, "FOODS[%d].grow", i);
         CHECK(val(e, expr) == i);
     }
-    CHECK(val(e, "FOODS[1].name == 'tulipan' and FOODS[9].name == 'frosk'"));
+    CHECK(val(e, "FOODS[1].name == 'тюльпан' and FOODS[9].name == 'лягушка'"));
     engine_free(e);
 }
 
@@ -243,8 +243,8 @@ static void test_draw_shows_score(void) {
     lua(e, "G.score = 42");
     ticks(e, KEY_NONE, 1);
     s = engine_screen(e);
-    /* «Poeng:  42» в строке 5 боковой панели */
-    CHECK(s->ch[5][66] == 'P' && s->ch[5][74] == '4' && s->ch[5][75] == '2');
+    /* «Очки:   42» в строке 5 боковой панели; «О» в CP866 — 0x8E */
+    CHECK(s->ch[5][66] == 0x8E && s->ch[5][74] == '4' && s->ch[5][75] == '2');
     engine_free(e);
 }
 

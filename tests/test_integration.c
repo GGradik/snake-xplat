@@ -10,9 +10,9 @@
  * Одинакова на всех платформах: x86-64, i386 (DOS), MIPS big-endian, WASM.
  * Если вы намеренно изменили логику или отрисовку — обновите значение
  * (тест напечатает новое). */
-#define GOLDEN_HASH 0x6F8DEF7DUL
+#define GOLDEN_HASH 0xDF949659UL
 
-/* Вопрос об инструкции (N) -> игра ботом до гибели -> «Slangen er dod!».
+/* Вопрос об инструкции (N) -> игра ботом до гибели -> «Змея погибла!».
  * Бот (tests/bot.lua) «нажимает» клавишу только в такт перед шагом змейки.
  * Возвращает число сыгранных тактов. */
 static int play_full_game(Engine *e) {
@@ -35,7 +35,7 @@ static void test_full_game(void) {
     CHECK(val(e, "G.state == 'over'"));
     CHECK(score >= 20);                 /* бот должен успеть что-то съесть */
     CHECK(val(e, "G.best") == score);   /* рекорд обновился */
-    CHECK(engine_screen(e)->ch[10][25] == 'S'); /* на экране «Slangen er dod!» */
+    CHECK(engine_screen(e)->ch[10][26] == 0x87); /* «З» (CP866) из «Змея погибла!» */
     CHECK(h == GOLDEN_HASH);            /* кадр совпадает с эталоном */
 
     /* «Nytt spill?» — J: новая игра, счёт сброшен, рекорд сохранён */
