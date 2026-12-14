@@ -855,6 +855,7 @@ static void fail(const char *msg) {
 /* Одна итерация цикла. */
 static void frame(void) {
     int key;
+    if (!running) return;
     while ((key = plat_key()) != KEY_NONE) {
         if (key == KEY_QUIT) running = 0;
         else engine_push_key(game, key);
@@ -881,7 +882,7 @@ int main(void) {
         fprintf(stderr, "Не удалось инициализировать платформу\n");
         return 1;
     }
-    game = engine_new(game_lua, sizeof game_lua, "snake.lua", plat_ticks(),
+    game = engine_new(game_lua, sizeof game_lua - 1, "snake.lua", plat_ticks(),
                       err, sizeof err);
     if (!game) fail(err);
     next_tick = plat_ticks();

@@ -26,16 +26,16 @@ int tests_failed = 0, checks_total = 0;
 
 Engine *make_game(unsigned long seed) {
     char err[512];
-    Engine *e = engine_new(game_lua, sizeof game_lua, "snake.lua", seed, err, sizeof err);
+    Engine *e = engine_new(game_lua, sizeof game_lua - 1, "snake.lua", seed, err, sizeof err);
     if (!e) {
         printf("Не удалось загрузить игру: %s\n", err);
         exit(1);
     }
-    if (!engine_run(e, invariants_lua, sizeof invariants_lua, "invariants.lua")) {
+    if (!engine_run(e, invariants_lua, sizeof invariants_lua - 1, "invariants.lua")) {
         printf("Не удалось загрузить инварианты: %s\n", engine_error(e));
         exit(1);
     }
-    if (!engine_run(e, bot_lua, sizeof bot_lua, "bot.lua")) {
+    if (!engine_run(e, bot_lua, sizeof bot_lua - 1, "bot.lua")) {
         printf("Не удалось загрузить бота: %s\n", engine_error(e));
         exit(1);
     }
