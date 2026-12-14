@@ -43,3 +43,21 @@ jobs:
             build/windows/snake.exe
             build/dos/SNAKE.EXE
             build/web/
+
+  # Сборка на настоящем Windows без make и WSL — через build.bat,
+  # двумя компиляторами: Visual Studio (cl) и MinGW (gcc).
+  windows-build-bat:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        compiler: [msvc, gcc]
+    env:
+      COMPILER: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка игры (build.bat, ${{ matrix.compiler }})
+        shell: cmd
+        run: build.bat
+      - name: Автотесты (build.bat test, ${{ matrix.compiler }})
+        shell: cmd
+        run: build.bat test
