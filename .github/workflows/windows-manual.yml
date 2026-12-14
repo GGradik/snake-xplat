@@ -1,0 +1,48 @@
+# Проверка: сборка на Windows командами вручную в PowerShell
+# (так, как это делается в терминале VS Code), без make и build.bat.
+name: Windows (команды вручную)
+
+on: [push, workflow_dispatch]
+
+jobs:
+  gcc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Команды gcc из README
+        run: |
+          mkdir build\windows -Force
+          gcc -o build\bin2c.exe tools\bin2c.c
+          .\build\bin2c.exe game_lua game\snake.lua build\game_lua.h
+          gcc -O2 -std=c99 -Isrc -Ithird_party\lua -Ibuild -static -o build\windows\snake.exe src\main.c src\engine.c src\plat_win.c (Get-ChildItem third_party\lua\*.c).FullName
+          .\build\bin2c.exe invariants_lua tests\invariants.lua build\invariants_lua.h
+          .\build\bin2c.exe bot_lua tests\bot.lua build\bot_lua.h
+          gcc -O2 -std=c99 -Isrc -Ithird_party\lua -Ibuild -Itests -static -o build\run_tests.exe (Get-ChildItem tests\*.c).FullName src\engine.c (Get-ChildItem third_party\lua\*.c).FullName
+          .\build\run_tests.exe 20
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path build\windows\snake.exe)) { exit 1 }
+
+  msvc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Команды cl из README
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -SkipAutomaticLocation
+          mkdir build\windows, build\obj -Force
+          cl /nologo /Fo:build\obj\ /Fe:build\bin2c.exe tools\bin2c.c /D_CRT_SECURE_NO_WARNINGS
+          .\build\bin2c.exe game_lua game\snake.lua build\game_lua.h
+          cl /nologo /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ithird_party\lua /Ibuild /Fo:build\obj\ /Fe:build\windows\snake.exe src\main.c src\engine.c src\plat_win.c third_party\lua\*.c
+          .\build\bin2c.exe invariants_lua tests\invariants.lua build\invariants_lua.h
+          .\build\bin2c.exe bot_lua tests\bot.lua build\bot_lua.h
+          cl /nologo /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ithird_party\lua /Ibuild /Itests /Fo:build\obj\ /Fe:build\run_tests.exe tests\*.c src\engine.c third_party\lua\*.c
+          .\build\run_tests.exe 20
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path build\windows\snake.exe)) { exit 1 }
