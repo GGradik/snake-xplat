@@ -51,7 +51,7 @@
 | ОС (категория) | Процессор | Разрядность, порядок байт | Графика | Ввод | Компилятор |
 |---|---|---|---|---|---|
 | Linux (Unix) | x86-64 | 64 бита, little-endian | терминал (ANSI) | клавиатура | GCC |
-| Windows | x86-64 | 64 бита, little-endian | консоль WinAPI | клавиатура | MinGW-w64 |
+| Windows | x86-64 | 64 бита, little-endian | консоль WinAPI | клавиатура | GCC (MinGW-w64) |
 | MS-DOS (ретро) | i386 | 32 бита, little-endian | текстовый режим 80x25 | клавиатура (BIOS) | DJGPP |
 | Web | wasm32 | 32 бита, little-endian | canvas | клавиатура, touch | Emscripten |
 | Linux (только тесты) | MIPS | 32 бита, **big-endian** | — | — | GCC + qemu |
@@ -61,25 +61,28 @@
 
 ## Архитектура
 
-Программа разделена на три слоя:
+Весь код на C находится в **одном файле `src/main.c`** (~900 строк),
+вся игровая логика — в **`game/snake.lua`**. Платформы выбираются
+внутри `main.c` через `#ifdef`: компилятор сам определяет, для какой
+системы идёт сборка, и берёт только нужный кусок кода.
 
 ```
  ┌──────────────────────────────────────────────┐
  │  game/snake.lua — ИГРОВАЯ ЛОГИКА (Lua)        │  одинакова везде
  │  init() / update(key) / draw()               │
  └───────────────▲──────────────────────────────┘
-                 │ cls(), text(), fill()
+                 │ cls(), text(), fill(), quit()
  ┌───────────────┴──────────────────────────────┐
- │  src/engine.c — ЯДРО (C99)                   │  одинаково везде
- │  интерпретатор Lua, экранный буфер 80x25,    │
- │  очередь клавиш                              │
- │  src/main.c — главный цикл (20 тактов/с)     │
- └───────────────▲──────────────────────────────┘
-                 │ platform.h: 6 функций
- ┌───────────────┴──────────────────────────────┐
- │  ПЛАТФОРМЕННЫЙ СЛОЙ (C) — свой для каждой ОС │
- │  plat_tty.c  plat_win.c  plat_dos.c          │
- │  plat_web.c                                  │
+ │  src/main.c                                  │
+ │  1. общие объявления                         │
+ │  2. экранный буфер 80x25 (CP866)             │  одинаково везде
+ │  3. ядро: виртуальная машина Lua, клавиши    │
+ │  4. платформы — компилируется одна из них:   │
+ │     #if _WIN32        консоль Windows        │
+ │     #elif __DJGPP__   MS-DOS                 │  своё для
+ │     #elif __EMSCRIPTEN__  браузер            │  каждой ОС
+ │     #else             терминал Linux         │
+ │  5. главный цикл и main() (20 тактов/с)      │  одинаково везде
  └──────────────────────────────────────────────┘
 ```
 
@@ -93,9 +96,10 @@
 | `cls([bg])` | очистить экран |
 | `text(x, y, str [, fg [, bg]])` | вывести строку |
 | `fill(x, y, w, h [, fg [, bg [, ch]]])` | закрасить прямоугольник |
+| `quit()` | завершить программу (ответ N на «Новая игра?») |
 
-**Ядро** (`src/engine.c`) — интерпретатор Lua 5.4 и экранный буфер
-80x25 символов с 16 цветами, как в текстовом режиме CGA/EGA/VGA.
+**Ядро** (разделы 2–3 `main.c`) — виртуальная машина Lua 5.4 и экранный
+буфер 80x25 символов с 16 цветами, как в текстовом режиме CGA/EGA/VGA.
 Скрипт получает только безопасные библиотеки (нет `io`, `os`), поэтому
 не может обращаться к файлам и ОС. Скрипт встраивается в исполняемый
 файл при сборке утилитой `tools/bin2c.c`, и программе не нужны
@@ -104,8 +108,8 @@
 **Русский текст.** Экранный буфер хранит по одному байту на символ, как
 видеопамять DOS, поэтому русские буквы хранятся в кодировке **CP866**
 (русская кодировка DOS). Скрипт пишет тексты в UTF-8, функция `text()`
-переводит их в CP866 (`utf8_to_cp866` в `engine.c`), а платформы при
-выводе переводят обратно (`src/cp866.h`):
+переводит их в CP866 (`utf8_to_cp866`), а платформы при выводе переводят
+обратно (`cp866_to_unicode`):
 
 | Платформа | Как выводится кириллица |
 |---|---|
@@ -116,80 +120,81 @@
 
 Шрифт для DOS извлечён скриптом `tools/make_font.py` из консольного шрифта
 Linux CyrSlav-Fixed16 (пакет console-setup, шрифты — общественное достояние).
+Это таблица байтов, а не код, поэтому она лежит отдельным файлом.
 
-**Платформенный слой** — шесть функций из `src/platform.h`:
+**Платформы** (раздел 4 `main.c`). Каждая реализует одни и те же функции:
 
 ```c
 int  plat_init(void);                  /* подготовить экран и клавиатуру */
 void plat_quit(void);                  /* вернуть всё как было */
 int  plat_key(void);                   /* нажатая клавиша или KEY_NONE */
 unsigned long plat_ticks(void);        /* время в миллисекундах */
-void plat_sleep(int ms);               /* пауза */
+void plat_sleep(int ms);               /* пауза (в браузере не нужна) */
 void plat_present(const Screen *s);    /* вывести буфер 80x25 на экран */
 ```
 
-Каждая реализация занимает 70–120 строк:
-
-| Файл | Вывод | Ввод | Время |
+| Раздел `main.c` | Вывод | Ввод | Время |
 |---|---|---|---|
-| `plat_tty.c` | ANSI-последовательности | termios (сырой режим) | `clock_gettime` |
-| `plat_win.c` | `WriteConsoleOutput` | `ReadConsoleInput` | `GetTickCount` |
-| `plat_dos.c` | видеопамять B800h (`ScreenUpdate`) | BIOS (`getkey`) | `uclock` |
-| `plat_web.c` | `<canvas>` (EM_JS) | keydown, кнопки, свайпы | `emscripten_get_now` |
+| 4.1 Windows (`_WIN32`) | `WriteConsoleOutputW` | `ReadConsoleInput` | `GetTickCount` |
+| 4.2 DOS (`__DJGPP__`) | видеопамять B800h (`ScreenUpdate`) | BIOS (`getkey`) | `uclock` |
+| 4.3 Браузер (`__EMSCRIPTEN__`) | `<canvas>` (EM_JS) | keydown, кнопки, свайпы | `emscripten_get_now` |
+| 4.4 Linux (иначе) | ANSI-последовательности | termios (сырой режим) | `clock_gettime` |
 
-Чтобы перенести игру на новую платформу, достаточно написать один такой
-файл. Ядро и логику менять не нужно.
+Чтобы перенести игру на новую платформу, достаточно добавить в раздел 4
+ещё один блок `#elif` с этими функциями. Ядро и логику менять не нужно.
 
 ## Сборка
 
-Нужны `make` и компилятор под нужную платформу:
+Один и тот же `Makefile` работает **в Windows** (обычный терминал, cmd
+или PowerShell) и **в Linux/WSL**: он сам определяет, где запущен.
+Для своей ОС нужен только `gcc`. Компиляторы для других платформ, если
+их нет, при первой сборке **скачиваются сами** в папку `toolchains/`
+(в систему ничего не устанавливается, права администратора не нужны).
 
 ```sh
-make              # Linux: build/linux/snake        (нужен gcc или clang)
-make windows      # build/windows/snake.exe         (x86_64-w64-mingw32-gcc)
-make dos          # build/dos/SNAKE.EXE             (DJGPP, см. ниже)
-make web          # build/web/index.html            (emcc)
-make platforms    # всё сразу
+make              # игра для этой ОС (Windows: build/windows/snake.exe, Linux: build/linux/snake)
+make run          # собрать и запустить
+make test         # автотесты
+make windows      # build/windows/snake.exe
+make linux        # build/linux/snake
+make dos          # build/dos/SNAKE.EXE     (скачивает DJGPP ~100 МБ)
+make web          # build/web/index.html    (скачивает Emscripten ~1 ГБ, несколько минут)
+make platforms    # все 4 версии
+make clean        # удалить build/  (make distclean — и скачанные компиляторы)
 ```
 
-Установка инструментов в Ubuntu 24.04:
+| Что собираем | В Windows | В Linux |
+|---|---|---|
+| Windows-версию | gcc (MinGW) | MinGW, если установлен, иначе скачивается Zig |
+| Linux-версию | скачивается Zig (`zig cc` — clang с библиотеками для Linux) | gcc/clang |
+| DOS-версию | скачивается DJGPP | `/opt/djgpp`, если установлен, иначе скачивается DJGPP |
+| Web-версию | скачивается Emscripten | `emcc`, если установлен, иначе скачивается Emscripten |
+
+### make в Windows
+
+В Windows программа make обычно лежит рядом с gcc и называется
+`mingw32-make.exe`. Её можно запустить по полному пути:
+
+```bat
+C:\mingw64\bin\mingw32-make.exe run
+C:\mingw64\bin\mingw32-make.exe test
+```
+
+Или через `make.bat` в корне проекта: он сам находит make (в PATH или
+рядом с gcc), а если ни make, ни gcc нет — скачивает с GitHub
+[w64devkit](https://github.com/skeeto/w64devkit) (gcc + make для Windows)
+в `toolchains/`:
+
+```bat
+make run          :: в cmd
+.\make run        :: в PowerShell (терминал VS Code)
+```
+
+### Дополнительные проверки в Linux
 
 ```sh
-sudo apt install build-essential gcc-mingw-w64-x86-64 emscripten \
-                 gcc-mips-linux-gnu qemu-user wine dosbox
-# DJGPP (кросс-компилятор под DOS):
-curl -L https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 \
-  | sudo tar xj -C /opt
+sudo apt install gcc-mips-linux-gnu qemu-user wine   # для test-mips и test-windows
 ```
-
-Путь к DJGPP можно переопределить: `make dos DJGPP_CC=... DJGPP_EXE2COFF=...`.
-
-### Сборка в Windows без make и WSL
-
-В Windows нет `make`, поэтому для Windows-версии есть готовые команды
-в папке `bat`. Нужен только `gcc` (MinGW-w64; проверить: `gcc --version`).
-Запускать из корня проекта, в PowerShell (терминал VS Code) или cmd:
-
-```bat
-.\bat\build.bat    :: собрать игру -> build\windows\snake.exe
-.\bat\test.bat     :: собрать и запустить автотесты
-.\bat\run.bat      :: запустить игру (соберёт, если нужно)
-.\bat\clean.bat    :: удалить папку build
-```
-
-Остальные платформы тоже можно собрать в Windows, если поставить
-их компиляторы (каждый скачивается архивом и распаковывается в `C:\`):
-
-```bat
-.\bat\linux.bat    :: Linux   -> build\linux\snake       (нужен Zig: C:\zig)
-.\bat\dos.bat      :: MS-DOS  -> build\dos\SNAKE.EXE     (нужен DJGPP: C:\djgpp)
-.\bat\web.bat      :: браузер -> build\web\index.html    (нужен Emscripten: C:\emsdk)
-.\bat\all.bat      :: все 4 версии по очереди, в конце итог
-```
-
-Внутри каждого файла несколько обычных команд `gcc`, их можно прочитать
-и ввести вручную. Если вместо gcc установлена Visual Studio, используйте
-`build.bat` в корне проекта: он сам находит компилятор `cl` или `gcc`.
 
 ## Запуск
 
@@ -198,7 +203,7 @@ curl -L https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-l
 | Linux | `./build/linux/snake` (терминал не меньше 80x25) |
 | Windows | `build\windows\snake.exe` в консоли (cmd, PowerShell, Windows Terminal) |
 | DOS | `SNAKE.EXE` в DOSBox или в настоящей DOS (нужен процессор 386+). DPMI-сервер уже встроен |
-| Web | `cd build/web && python3 -m http.server`, затем открыть http://localhost:8000 |
+| Web | `cd build/web && python3 -m http.server`, затем открыть http://localhost:8000 (или `emrun build/web/index.html` из Emscripten) |
 
 Управление — см. таблицу в начале README.
 
@@ -211,7 +216,8 @@ make test-windows  # Windows-сборка тестов через Wine
 make check         # все три
 ```
 
-Тесты не используют платформенный слой: они создают ядро, загружают
+Тесты не используют платформенный слой: `src/main.c` собирается
+с `-DSNAKE_TESTS` (без раздела 4 и `main()`), тесты создают ядро, загружают
 `snake.lua` и подают нажатия напрямую. Поэтому один и тот же набор
 тестов собирается и запускается на любой платформе.
 
@@ -250,23 +256,20 @@ make check         # все три
 ## Структура проекта
 
 ```
-game/snake.lua          игровая логика
-src/engine.[ch]         ядро: Lua + экранный буфер + клавиши
-src/cp866.h             русская кодировка экрана (CP866 -> Юникод)
-src/font_cp866.h        русский шрифт 8x16 для DOS
-src/main.c              главный цикл
-src/platform.h          интерфейс платформенного слоя
-src/plat_*.c            реализации для Linux, Windows, DOS, Web
+src/main.c              весь код на C: ядро, 4 платформы (#ifdef), главный цикл
+game/snake.lua          игровая логика (Lua)
+src/font_cp866.h        русский шрифт 8x16 для DOS (данные)
 web/shell.html          HTML-страница для Web-версии
+Makefile                сборка для Windows и Linux
+make.bat                запуск make в Windows (найдёт make или скачает)
 tools/bin2c.c           встраивание Lua-скрипта в программу
-bat/*.bat               сборка, тесты, запуск в Windows без make
-build.bat               то же одним файлом (gcc или Visual Studio)
 tools/make_font.py      извлечение русского шрифта для DOS
 tests/                  автотесты
 third_party/lua/        Lua 5.4.7 (MIT)
 third_party/cwsdpmi/    DPMI-сервер для DOS
 docs/                   скриншоты
-.github/workflows/      CI: сборка всех платформ и тесты
+.github/workflows/      CI: сборка всех платформ и тесты (Linux и Windows)
+toolchains/             скачанные компиляторы (появляется при сборке, не в git)
 ```
 
 ## Сторонние компоненты
