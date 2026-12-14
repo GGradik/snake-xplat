@@ -10,9 +10,11 @@
 программа работает в Windows, в Linux и в браузере. Окно, графика и
 клавиатура везде сделаны одной библиотекой — **SDL3**.
 
-| Linux (окно SDL3) | Браузер (WebAssembly + SDL3) |
+| Windows (окно SDL3) | Linux (окно SDL3) |
 |---|---|
-| ![Linux](docs/screenshot-linux.png) | ![Web](docs/screenshot-web.png) |
+| ![Windows](docs/screenshot-windows.png) | ![Linux](docs/screenshot-linux.png) |
+| **Браузер (WebAssembly + SDL3), файл index.html без сервера** | |
+| ![Web](docs/screenshot-web.png) | |
 
 ## Оригинал и что перенесено
 
