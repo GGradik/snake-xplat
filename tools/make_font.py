@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-make_font.py — достать из консольного шрифта Linux русские буквы для DOS.
+make_font.py — сделать из консольного шрифта Linux таблицу картинок
+всех 256 символов кодировки CP866 (8x16 точек) для src/font_cp866.h.
 
-В DOS-версии русский текст выводится в кодировке CP866, но видеоадаптер
-по умолчанию знает только английский шрифт (кодовая страница 437).
-Поэтому DOS-версия (src/main.c, раздел 4.2) при запуске загружает в видеоадаптер картинки
-русских букв 8x16. Этот скрипт берёт их из шрифта CyrSlav-Fixed16
-(пакет console-setup-linux, шрифты — общественное достояние)
-и записывает в src/font_cp866.h.
+Экранный буфер игры хранит символы в кодировке CP866 (русская кодировка
+DOS), а раздел 4 src/main.c рисует каждый символ по картинке из этой
+таблицы — как видеоадаптер в текстовом режиме. Картинки берутся из
+шрифта CyrSlav-Fixed16 (пакет console-setup-linux, шрифты — общественное
+достояние).
 
 Запуск (нужен только если захочется взять другой шрифт):
     python3 tools/make_font.py /usr/share/consolefonts/CyrSlav-Fixed16.psf.gz src/font_cp866.h
@@ -57,20 +57,24 @@ def read_psf(path):
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     font = read_psf(src)
-    # Диапазоны CP866, которые нужны игре: А–п (0x80–0xAF), р–я, Ё, ё (0xE0–0xF1)
-    ranges = [(0x80, bytes(range(0x80, 0xB0)).decode("cp866")),
-              (0xE0, bytes(range(0xE0, 0xF2)).decode("cp866"))]
+    blank = bytes(16)
     out = ["/* Сгенерировано tools/make_font.py из CyrSlav-Fixed16 (public domain).",
-           " * Картинки русских букв 8x16 для текстового режима DOS (CP866). */",
-           "#ifndef FONT_CP866_H", "#define FONT_CP866_H", ""]
-    for first, chars in ranges:
-        out.append(f"/* символы CP866 0x{first:02X}–0x{first + len(chars) - 1:02X}: {chars} */")
-        out.append(f"static const unsigned char font_{first:02x}[{len(chars)} * 16] = {{")
-        for ch in chars:
-            g = font[ch]
-            out.append("    " + ",".join(f"0x{b:02x}" for b in g) + f",  /* {ch} */")
-        out.append("};")
-        out.append("")
+           " * Картинки всех 256 символов CP866, 8x16 точек: 16 байт на символ,",
+           " * байт — строка из 8 точек, старший бит — левая точка. */",
+           "#ifndef FONT_CP866_H", "#define FONT_CP866_H", "",
+           "static const unsigned char font_cp866[256][16] = {"]
+    for code in range(256):
+        ch = bytes([code]).decode("cp866")
+        if code < 0x20 or code == 0x7F:      # управляющие символы — пустые
+            g, name = blank, f"0x{code:02X}"
+        else:
+            g = font.get(ch) or font["?"]
+            name = "пробел" if ch == " " else ch
+            if ch in "*/\\":
+                name = f"0x{code:02X}"
+        out.append("    {" + ",".join(f"0x{b:02x}" for b in g) + f"}},  /* {name} */")
+    out.append("};")
+    out.append("")
     out.append("#endif")
     open(dst, "w", encoding="utf-8").write("\n".join(out) + "\n")
 
