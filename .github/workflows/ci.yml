@@ -17,12 +17,13 @@ jobs:
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 emscripten \
-            gcc-mips-linux-gnu libc6-dev-mips-cross qemu-user wine64 wine
-          curl -sSL https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2 \
-            | sudo tar xj -C /opt
+          sudo apt-get install -y gcc-mingw-w64-x86-64 \
+            gcc-mips-linux-gnu libc6-dev-mips-cross qemu-user wine64 wine \
+            cmake ninja-build libx11-dev libxext-dev libxcursor-dev libxi-dev \
+            libxrandr-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libegl-dev libgl-dev
 
-      - name: Сборка — Linux, Windows, DOS, Web
+      - name: Сборка — Linux, Windows, Web (SDL3 собирается/скачивается сам)
         run: make platforms
 
       - name: Тесты на x86-64 (64 бита, little-endian)
@@ -41,11 +42,11 @@ jobs:
           path: |
             build/linux/snake
             build/windows/snake.exe
-            build/dos/SNAKE.EXE
-            build/web/
+            build/windows/SDL3.dll
+            build/web/index.html
 
   # Windows: make.exe из корня проекта, как у преподавателя:
-  # путь к make.exe, затем команда. DJGPP, Emscripten и Zig скачиваются сами.
+  # путь к make.exe, затем команда. SDL3 и Emscripten скачиваются сами.
   windows-make:
     runs-on: windows-latest
     defaults:
@@ -53,7 +54,7 @@ jobs:
         shell: powershell
     steps:
       - uses: actions/checkout@v4
-      - name: .\make.exe (Windows-версия)
+      - name: .\make.exe (Windows-версия, скачивает SDL3)
         run: |
           .\make.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -61,14 +62,18 @@ jobs:
         run: |
           .\make.exe test
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: .\make.exe linux (скачивает Zig)
+      - name: Запуск snake.exe и снимок экрана
         run: |
-          .\make.exe linux
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: .\make.exe dos (скачивает DJGPP)
-        run: |
-          .\make.exe dos
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process build\windows\snake.exe -PassThru
+          Start-Sleep 4
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("win.png")
+          if ($p.HasExited) { Write-Host "snake.exe завершился, код $($p.ExitCode)"; exit 1 }
+          Stop-Process $p
+          Write-Host ("PNG win.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("win.png")))
       - name: .\make.exe web (скачивает Emscripten)
         run: |
           .\make.exe web
@@ -83,9 +88,8 @@ jobs:
           name: snake-built-on-windows
           path: |
             build/windows/snake.exe
-            build/linux/snake
-            build/dos/SNAKE.EXE
-            build/web/
+            build/windows/SDL3.dll
+            build/web/index.html
 
   # Windows: свой make по полному пути (mingw32-make рядом с gcc), из cmd
   windows-mingw32-make:
@@ -98,13 +102,24 @@ jobs:
       - run: C:\mingw64\bin\mingw32-make.exe
       - run: C:\mingw64\bin\mingw32-make.exe test
 
-  # Linux без дополнительных пакетов: компиляторы скачиваются сами
+  # Linux: SDL3 и Emscripten скачиваются сами; проверка веб-версии в браузере
   linux-autodownload:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: make platforms (скачивает Zig, DJGPP, Emscripten)
+      - name: Пакеты разработки X11/Wayland (для сборки SDL3 из исходников)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libx11-dev libxext-dev libxcursor-dev libxi-dev \
+            libxrandr-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libegl-dev libgl-dev
+      - name: make platforms (скачивает Zig, SDL3, Emscripten)
         run: make platforms
       - name: make test
         run: make test
-      - run: ls -l build/linux/snake build/windows/snake.exe build/dos/SNAKE.EXE build/web/index.wasm
+      - run: ls -l build/linux/snake build/windows/snake.exe build/windows/SDL3.dll build/web/
+      - name: Веб-версия в браузере (file://, без сервера)
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python tools/web_check.py build/web/index.html
