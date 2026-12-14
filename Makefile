@@ -1,24 +1,25 @@
 # Makefile — сборка «Змейки».
-# Работает и в Windows (mingw32-make / make.exe из обычного терминала),
+# Работает и в Windows (make.exe из корня проекта или mingw32-make),
 # и в Linux/WSL (make). Сам определяет, в какой ОС запущен.
 #
 #   make             игра для этой ОС: build/windows/snake.exe или build/linux/snake
 #   make run         собрать и запустить игру
 #   make test        собрать и запустить автотесты
-#   make windows     версия для Windows      build/windows/snake.exe
-#   make linux       версия для Linux        build/linux/snake
-#   make dos         версия для MS-DOS       build/dos/SNAKE.EXE
-#   make web         версия для браузера     build/web/index.html
-#   make platforms   все 4 версии
-#   make clean       удалить build/   (make distclean — и скачанные компиляторы)
+#   make windows     версия для Windows      build/windows/snake.exe (+ SDL3.dll)
+#   make linux       версия для Linux        build/linux/snake       (только в Linux/WSL)
+#   make web         версия для браузера     build/web/index.html    (один файл)
+#   make platforms   все версии, которые можно собрать в этой ОС
+#   make clean       удалить build/   (make distclean — и всё скачанное)
 #
-# Для своей ОС нужен только gcc. Остальные компиляторы, если их нет,
-# при первой сборке скачиваются в папку toolchains/ (в систему ничего
+# Окно, графика и клавиатура — через библиотеку SDL3 (одинаково везде).
+# Для своей ОС нужен только gcc. SDL3 и компилятор для браузера, если их
+# нет, при первой сборке скачиваются в папку toolchains/ (в систему ничего
 # не устанавливается, права администратора не нужны):
-#   DOS                           — DJGPP (gcc для DOS), github.com/andrewwutw/build-djgpp
-#   Web                           — Emscripten,  github.com/emscripten-core/emsdk
-#   Linux-версия в Windows и
-#   Windows-версия в Linux        — Zig (clang с библиотеками), ziglang.org
+#   SDL3 для Windows   — готовая сборка с github.com/libsdl-org/SDL/releases
+#   SDL3 для Linux     — из системы (пакет libsdl3-dev), иначе собирается
+#                        из исходников (нужен cmake)
+#   SDL3 для браузера  — встроен в Emscripten (--use-port=sdl3)
+#   Emscripten         — github.com/emscripten-core/emsdk
 
 # ---------------------------------------------------------------------
 # Общее для всех ОС
@@ -31,25 +32,31 @@ LUA_SRC = $(addprefix third_party/lua/, \
   lparser.c lstate.c lstring.c lstrlib.c ltable.c ltablib.c ltm.c \
   lundump.c lutf8lib.c lvm.c lzio.c)
 SRC   = src/main.c $(LUA_SRC)
+DEPS  = src/font_cp866.h build/game_lua.h
 FLAGS = -O2 -std=c99 -Wall -Wextra -Isrc -Ithird_party/lua -Ibuild
 
-# Тесты: src/main.c без платформы и без main() (-DSNAKE_TESTS)
+# Тесты: src/main.c без SDL и без главного цикла (-DSNAKE_TESTS)
 TEST_SRC   = $(wildcard tests/*.c) $(SRC)
 TEST_FLAGS = $(FLAGS) -Itests -DSNAKE_TESTS
 TEST_DEPS  = tests/test.h build/game_lua.h build/invariants_lua.h build/bot_lua.h
 
-# Скачиваемые компиляторы (версии зафиксированы)
+# Скачиваемые компоненты (версии зафиксированы)
 TC        = toolchains
-DJGPP_VER = v3.4
+SDL_VER   = 3.4.22
 EMSDK_VER = 7.0.5
 ZIG_VER   = 0.17.1
+SDL_URL   = https://github.com/libsdl-org/SDL/releases/download/release-$(SDL_VER)
+SDL_MINGW = $(TC)/SDL3-$(SDL_VER)/x86_64-w64-mingw32
 
-.PHONY: all native run test windows linux dos web platforms clean distclean \
+# Браузер: SDL3 из Emscripten, всё (код, WebAssembly) в одном index.html —
+# открывается двойным щелчком, веб-сервер не нужен.
+WEB_FLAGS = --use-port=sdl3 --shell-file web/shell.html \
+            -sALLOW_MEMORY_GROWTH=1 -sSINGLE_FILE=1
+
+.PHONY: all native run test windows linux web platforms clean distclean \
         test-mips test-windows check
 
 all: native
-
-platforms: windows linux dos web
 
 ifeq ($(OS),Windows_NT)
 # =====================================================================
@@ -67,6 +74,7 @@ download = powershell -NoProfile -ExecutionPolicy Bypass -Command \
 unpack   = %SystemRoot%\System32\tar.exe -xf "$(call win,$1)" -C "$(call win,$2)"
 
 native: windows
+platforms: windows web
 
 # --- bin2c: встраивание Lua-скриптов в программу ---
 build/bin2c.exe: tools/bin2c.c
@@ -82,12 +90,26 @@ build/invariants_lua.h: tests/invariants.lua build/bin2c.exe
 build/bot_lua.h: tests/bot.lua build/bin2c.exe
 	build\bin2c.exe bot_lua $< $@
 
-# --- Windows: обычный gcc ---
-windows: build/windows/snake.exe
+# --- SDL3 для Windows: готовая сборка для MinGW ---
+$(SDL_MINGW)/lib/libSDL3.dll.a:
+	@echo Скачиваю SDL3 $(SDL_VER) для Windows...
+	@$(call mkdir,$(TC))
+	$(call download,$(SDL_URL)/SDL3-devel-$(SDL_VER)-mingw.zip,$(TC)/sdl3.zip)
+	$(call unpack,$(TC)/sdl3.zip,$(TC))
+	del "$(call win,$(TC)/sdl3.zip)"
 
-build/windows/snake.exe: $(SRC) build/game_lua.h
+# --- Windows: gcc + SDL3; рядом с игрой кладётся SDL3.dll ---
+# -mwindows — обычное оконное приложение, без чёрного окна консоли;
+# libSDL3.dll.a — «библиотека импорта»: связывает snake.exe с SDL3.dll.
+windows: build/windows/snake.exe build/windows/SDL3.dll
+
+build/windows/snake.exe: $(SRC) $(DEPS) | $(SDL_MINGW)/lib/libSDL3.dll.a
 	@$(call mkdir,build/windows)
-	gcc $(FLAGS) -static -o $@ $(SRC)
+	gcc $(FLAGS) -I$(SDL_MINGW)/include -static -mwindows -o $@ $(SRC) $(SDL_MINGW)/lib/libSDL3.dll.a
+
+build/windows/SDL3.dll: | $(SDL_MINGW)/lib/libSDL3.dll.a
+	@$(call mkdir,build/windows)
+	copy /y "$(call win,$(SDL_MINGW)/bin/SDL3.dll)" "$(call win,$@)" >nul
 
 run: windows
 	start "Snake" build\windows\snake.exe
@@ -100,46 +122,12 @@ build/test/run_tests.exe: $(TEST_SRC) $(TEST_DEPS)
 test: build/test/run_tests.exe
 	build\test\run_tests.exe
 
-# --- Linux: Zig собирает программу для Linux прямо в Windows ---
-ZIG = $(TC)/zig/zig.exe
+# --- Linux-версия: только в Linux/WSL (ей нужна SDL3 для Linux) ---
+linux:
+	@echo Linux-версия собирается в Linux или WSL командой: make linux
+	@exit 1
 
-$(ZIG):
-	@echo Скачиваю Zig $(ZIG_VER) (компилятор для Linux-версии)...
-	@$(call mkdir,$(TC))
-	$(call download,https://ziglang.org/download/$(ZIG_VER)/zig-x86_64-windows-$(ZIG_VER).zip,$(TC)/zig.zip)
-	$(call unpack,$(TC)/zig.zip,$(TC))
-	move "$(call win,$(TC)/zig-x86_64-windows-$(ZIG_VER))" "$(call win,$(TC)/zig)" >nul
-	del "$(call win,$(TC)/zig.zip)"
-
-linux: build/linux/snake
-
-build/linux/snake: $(SRC) build/game_lua.h | $(ZIG)
-	@$(call mkdir,build/linux)
-	$(call win,$(ZIG)) cc -target x86_64-linux-musl $(FLAGS) -DLUA_USE_POSIX -o $@ $(SRC) -lm
-
-# --- DOS: DJGPP ---
-DJGPP_DIR = $(TC)/djgpp
-DJGPP_CC  = $(DJGPP_DIR)/bin/i586-pc-msdosdjgpp-gcc.exe
-EXE2COFF  = $(DJGPP_DIR)/i586-pc-msdosdjgpp/bin/exe2coff.exe
-
-$(DJGPP_CC):
-	@echo Скачиваю DJGPP (компилятор для DOS)...
-	@$(call mkdir,$(TC))
-	$(call download,https://github.com/andrewwutw/build-djgpp/releases/download/$(DJGPP_VER)/djgpp-mingw-gcc1220-standalone.zip,$(TC)/djgpp.zip)
-	$(call unpack,$(TC)/djgpp.zip,$(TC))
-	del "$(call win,$(TC)/djgpp.zip)"
-
-dos: build/dos/SNAKE.EXE
-
-# 1) компилируем; 2) exe2coff отрезает стандартный загрузчик;
-# 3) приклеиваем загрузчик со встроенным DPMI-сервером CWSDPMI.
-build/dos/SNAKE.EXE: $(SRC) src/font_cp866.h build/game_lua.h | $(DJGPP_CC)
-	@$(call mkdir,build/dos/tmp)
-	$(call win,$(DJGPP_CC)) $(FLAGS) -std=gnu99 -o build/dos/tmp/game.exe $(SRC) -lm
-	$(call win,$(EXE2COFF)) build/dos/tmp/game.exe
-	copy /b third_party\cwsdpmi\CWSDSTUB.EXE + build\dos\tmp\game build\dos\SNAKE.EXE >nul
-
-# --- Web: Emscripten ---
+# --- Web: Emscripten (SDL3 для браузера уже в нём) ---
 EMSDK = $(TC)/emsdk
 
 $(EMSDK)/.ready:
@@ -156,9 +144,9 @@ $(EMSDK)/.ready:
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) web/shell.html build/game_lua.h | $(EMSDK)/.ready
+build/web/index.html: $(SRC) $(DEPS) web/shell.html | $(EMSDK)/.ready
 	@$(call mkdir,build/web)
-	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && emcc $(FLAGS) --shell-file web/shell.html -sALLOW_MEMORY_GROWTH=1 -sMINIFY_HTML=0 -o $@ $(SRC)
+	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && emcc $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
 
 clean:
 	if exist build rmdir /s /q build
@@ -168,12 +156,13 @@ distclean: clean
 
 else
 # =====================================================================
-# LINUX / WSL / macOS: команды выполняет sh
+# LINUX / WSL: команды выполняет sh
 # =====================================================================
 CC ?= cc
 download = curl -fL --retry 3 -o $2 $1
 
 native: linux
+platforms: linux windows web
 
 # --- bin2c: встраивание Lua-скриптов в программу ---
 build/bin2c: tools/bin2c.c
@@ -189,12 +178,36 @@ build/invariants_lua.h: tests/invariants.lua build/bin2c
 build/bot_lua.h: tests/bot.lua build/bin2c
 	build/bin2c bot_lua $< $@
 
-# --- Linux: обычный gcc/clang ---
+# --- SDL3 для Linux: из системы, если есть (пакет libsdl3-dev),
+#     иначе собираем из исходников в toolchains/sdl3-linux (нужен cmake
+#     и пакеты разработки X11/Wayland, см. README) ---
+ifneq ($(shell pkg-config --exists sdl3 2>/dev/null && echo yes),)
+SDL_LINUX_NEED =
+SDL_LINUX_PC   =
+else
+SDL_LINUX_NEED = $(TC)/sdl3-linux/lib/pkgconfig/sdl3.pc
+SDL_LINUX_PC   = PKG_CONFIG_PATH=$(TC)/sdl3-linux/lib/pkgconfig
+endif
+
+$(TC)/sdl3-linux/lib/pkgconfig/sdl3.pc:
+	@echo "SDL3 в системе нет — собираю SDL3 $(SDL_VER) из исходников (несколько минут)..."
+	@mkdir -p $(TC)
+	$(call download,$(SDL_URL)/SDL3-$(SDL_VER).tar.gz,$(TC)/sdl3-src.tar.gz)
+	tar -xzf $(TC)/sdl3-src.tar.gz -C $(TC)
+	cmake -S $(TC)/SDL3-$(SDL_VER) -B $(TC)/sdl3-build -DCMAKE_BUILD_TYPE=Release \
+	  -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+	  -DCMAKE_INSTALL_PREFIX=$(abspath $(TC))/sdl3-linux -DCMAKE_INSTALL_LIBDIR=lib
+	cmake --build $(TC)/sdl3-build -j4
+	cmake --install $(TC)/sdl3-build
+	rm -rf $(TC)/sdl3-build $(TC)/SDL3-$(SDL_VER) $(TC)/sdl3-src.tar.gz
+
+# --- Linux: обычный gcc/clang + SDL3 ---
 linux: build/linux/snake
 
-build/linux/snake: $(SRC) build/game_lua.h
+build/linux/snake: $(SRC) $(DEPS) | $(SDL_LINUX_NEED)
 	@mkdir -p $(dir $@)
-	$(CC) $(FLAGS) -DLUA_USE_POSIX -o $@ $(SRC) -lm
+	$(CC) $(FLAGS) -DLUA_USE_POSIX $$($(SDL_LINUX_PC) pkg-config --cflags sdl3) -o $@ $(SRC) \
+	  $$($(SDL_LINUX_PC) pkg-config --libs --static sdl3) -lm
 
 run: linux
 	./build/linux/snake
@@ -207,7 +220,7 @@ build/test/run_tests: $(TEST_SRC) $(TEST_DEPS)
 test: build/test/run_tests
 	build/test/run_tests
 
-# --- Zig (нужен, только если нет MinGW для Windows-версии) ---
+# --- Windows-версия из Linux: MinGW-w64, если установлен, иначе Zig ---
 ZIG = $(TC)/zig/zig
 
 $(ZIG):
@@ -218,7 +231,6 @@ $(ZIG):
 	rm -rf $(TC)/zig && mv $(TC)/zig-x86_64-linux-$(ZIG_VER) $(TC)/zig
 	rm $(TC)/zig.tar.xz
 
-# --- Windows: MinGW-w64, если установлен, иначе Zig ---
 ifneq ($(shell command -v x86_64-w64-mingw32-gcc 2>/dev/null),)
 WIN_CC   = x86_64-w64-mingw32-gcc -static
 WIN_NEED =
@@ -227,66 +239,44 @@ WIN_CC   = $(ZIG) cc -target x86_64-windows-gnu
 WIN_NEED = $(ZIG)
 endif
 
-windows: build/windows/snake.exe
-
-build/windows/snake.exe: $(SRC) build/game_lua.h | $(WIN_NEED)
-	@mkdir -p $(dir $@)
-	$(WIN_CC) $(FLAGS) -o $@ $(SRC)
-
-# --- DOS: DJGPP из /opt/djgpp, если установлен, иначе скачиваем ---
-ifneq ($(wildcard /opt/djgpp/bin/i586-pc-msdosdjgpp-gcc),)
-DJGPP_DIR = /opt/djgpp
-else
-DJGPP_DIR = $(TC)/djgpp
-endif
-DJGPP_CC = $(DJGPP_DIR)/bin/i586-pc-msdosdjgpp-gcc
-EXE2COFF = $(DJGPP_DIR)/i586-pc-msdosdjgpp/bin/exe2coff
-
-$(TC)/djgpp/bin/i586-pc-msdosdjgpp-gcc:
-	@echo "Скачиваю DJGPP (компилятор для DOS)..."
+$(SDL_MINGW)/lib/libSDL3.dll.a:
+	@echo "Скачиваю SDL3 $(SDL_VER) для Windows..."
 	@mkdir -p $(TC)
-	$(call download,https://github.com/andrewwutw/build-djgpp/releases/download/$(DJGPP_VER)/djgpp-linux64-gcc1220.tar.bz2,$(TC)/djgpp.tar.bz2)
-	tar -xjf $(TC)/djgpp.tar.bz2 -C $(TC)
-	rm $(TC)/djgpp.tar.bz2
+	$(call download,$(SDL_URL)/SDL3-devel-$(SDL_VER)-mingw.zip,$(TC)/sdl3.zip)
+	python3 -m zipfile -e $(TC)/sdl3.zip $(TC)
+	rm $(TC)/sdl3.zip
 
-dos: build/dos/SNAKE.EXE
+windows: build/windows/snake.exe build/windows/SDL3.dll
 
-# 1) компилируем; 2) exe2coff отрезает стандартный загрузчик;
-# 3) приклеиваем загрузчик со встроенным DPMI-сервером CWSDPMI.
-build/dos/SNAKE.EXE: $(SRC) src/font_cp866.h build/game_lua.h | $(DJGPP_CC)
-	@mkdir -p build/dos/tmp
-	$(DJGPP_CC) $(FLAGS) -std=gnu99 -o build/dos/tmp/game.exe $(SRC) -lm
-	$(EXE2COFF) build/dos/tmp/game.exe
-	cat third_party/cwsdpmi/CWSDSTUB.EXE build/dos/tmp/game > $@
+build/windows/snake.exe: $(SRC) $(DEPS) | $(WIN_NEED) $(SDL_MINGW)/lib/libSDL3.dll.a
+	@mkdir -p $(dir $@)
+	$(WIN_CC) $(FLAGS) -I$(SDL_MINGW)/include -mwindows -o $@ $(SRC) $(SDL_MINGW)/lib/libSDL3.dll.a
 
-# --- Web: emcc из системы, если есть, иначе скачиваем Emscripten ---
-ifneq ($(shell command -v emcc 2>/dev/null),)
-EMCC      = emcc
-EMCC_NEED =
-else
-EMSDK     = $(TC)/emsdk
+build/windows/SDL3.dll: | $(SDL_MINGW)/lib/libSDL3.dll.a
+	@mkdir -p $(dir $@)
+	cp $(SDL_MINGW)/bin/SDL3.dll $@
+
+# --- Web: Emscripten (SDL3 для браузера уже в нём) ---
+EMSDK = $(TC)/emsdk
 # emsdk_env.sh рассчитан на bash (в sh/dash он не находит свою папку)
-EMCC      = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && emcc "$$@"' emcc
-EMCC_NEED = $(EMSDK)/.ready
-endif
+EMCC  = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && emcc "$$@"' emcc
 
-$(TC)/emsdk/.ready:
+$(EMSDK)/.ready:
 	@echo "Скачиваю Emscripten $(EMSDK_VER) (компилятор для браузера, несколько минут)..."
 	@mkdir -p $(TC)
 	$(call download,https://github.com/emscripten-core/emsdk/archive/refs/tags/$(EMSDK_VER).tar.gz,$(TC)/emsdk.tar.gz)
 	tar -xzf $(TC)/emsdk.tar.gz -C $(TC)
-	rm -rf $(TC)/emsdk && mv $(TC)/emsdk-$(EMSDK_VER) $(TC)/emsdk
+	rm -rf $(EMSDK) && mv $(TC)/emsdk-$(EMSDK_VER) $(EMSDK)
 	rm $(TC)/emsdk.tar.gz
-	$(TC)/emsdk/emsdk install $(EMSDK_VER)
-	$(TC)/emsdk/emsdk activate $(EMSDK_VER)
+	$(EMSDK)/emsdk install $(EMSDK_VER)
+	$(EMSDK)/emsdk activate $(EMSDK_VER)
 	touch $@
 
 web: build/web/index.html
 
-build/web/index.html: $(SRC) web/shell.html build/game_lua.h | $(EMCC_NEED)
+build/web/index.html: $(SRC) $(DEPS) web/shell.html | $(EMSDK)/.ready
 	@mkdir -p $(dir $@)
-	$(EMCC) $(FLAGS) --shell-file web/shell.html \
-	  -sALLOW_MEMORY_GROWTH=1 -sMINIFY_HTML=0 -o $@ $(SRC)
+	$(EMCC) $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
 
 # --- Дополнительные проверки (только в Linux) ---
 # Тесты на 32-битном big-endian процессоре MIPS через эмулятор qemu
