@@ -28,7 +28,9 @@ with sync_playwright() as p:
     page.screenshot(path="web-play.png")
     browser.close()
 for name in ("web-intro.png", "web-play.png"):
-    print(f"PNG {name} {base64.b64encode(open(name, 'rb').read()).decode()}")
+    data = base64.b64encode(open(name, "rb").read()).decode()
+    for i in range(0, len(data), 4000):   # длинные строки лог GitHub обрезает
+        print(f"PNG {name} {i // 4000} {data[i:i + 4000]}")
 if errors:
     print("Ошибки на странице:", errors)
     sys.exit(1)

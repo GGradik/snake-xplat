@@ -1,4 +1,4 @@
-# Snake (1984) — порт ретро-игры на четыре платформы
+# Snake (1984) — порт ретро-игры на Windows, Linux и браузер
 
 [![CI](https://github.com/GGradik/snake-xplat/actions/workflows/ci.yml/badge.svg)](https://github.com/GGradik/snake-xplat/actions/workflows/ci.yml)
 
@@ -7,13 +7,12 @@
 
 Порт игры **Snake** (Roar A. Lauritzsen, 1984, MS-DOS, Норвегия) из каталога
 [old-games.ru](https://www.old-games.ru/game/4832.html). Одна и та же
-программа работает в терминале Linux, в консоли Windows, в MS-DOS и в браузере.
+программа работает в Windows, в Linux и в браузере. Окно, графика и
+клавиатура везде сделаны одной библиотекой — **SDL3**.
 
-| Linux (терминал) | MS-DOS (DOSBox): инструкция |
+| Linux (окно SDL3) | Браузер (WebAssembly + SDL3) |
 |---|---|
-| ![Linux](docs/screenshot-linux.png) | ![DOS, инструкция](docs/screenshot-dos-help.png) |
-| **MS-DOS (DOSBox): игра** | **Браузер (WebAssembly)** |
-| ![DOS](docs/screenshot-dos.png) | ![Web](docs/screenshot-web.png) |
+| ![Linux](docs/screenshot-linux.png) | ![Web](docs/screenshot-web.png) |
 
 ## Оригинал и что перенесено
 
@@ -25,7 +24,7 @@
 | 9 видов еды, у каждого свой прирост длины: тюльпан — 1, лягушка — 9; есть орехи, яблоки, конфеты | 9 видов еды с приростом 1…9; на поле еда показана буквой и приростом (`Т1` — тюльпан, `Ж9` — лягушка) |
 | Скорость со временем не меняется, выбирается клавишами **+** и **-** | так же, 9 скоростей (от 2 до 20 шагов в секунду) |
 | Жизнь одна, змея погибает при первом столкновении | так же |
-| После гибели вопрос «Новая игра?» (новая игра?), ответ N закрывает программу | так же («Новая игра? (J - да, N - нет)»); в браузере остаётся последний кадр «До свидания!» |
+| После гибели вопрос «Nytt spill?» (новая игра?), ответ N закрывает программу | так же («Новая игра? (J - да, N - нет)»): на полторы секунды «До свидания!», затем выход |
 | Тексты на норвежском | **переведены на русский**; клавиши ответа J (Ja) и N (Nei) оставлены как в оригинале |
 
 Чего в описании нет, и что восстановлено самостоятельно: размер поля
@@ -44,27 +43,28 @@
 | N | «нет» (без инструкции; выход после гибели) |
 | Esc / Q | выход в любой момент |
 
-В браузере на телефоне есть экранные кнопки (стрелки, J, N, +, −) и свайпы по полю.
+Клавиши определяются по их месту на клавиатуре (scancode), поэтому J, N
+и WASD работают и при русской раскладке. В браузере на телефоне есть
+экранные кнопки (стрелки, J, N, +, −) и свайпы по полю.
 
 ## Платформы
 
-| ОС (категория) | Процессор | Разрядность, порядок байт | Графика | Ввод | Компилятор |
-|---|---|---|---|---|---|
-| Linux (Unix) | x86-64 | 64 бита, little-endian | терминал (ANSI) | клавиатура | GCC |
-| Windows | x86-64 | 64 бита, little-endian | консоль WinAPI | клавиатура | GCC (MinGW-w64) |
-| MS-DOS (ретро) | i386 | 32 бита, little-endian | текстовый режим 80x25 | клавиатура (BIOS) | DJGPP |
-| Web | wasm32 | 32 бита, little-endian | canvas | клавиатура, touch | Emscripten |
-| Linux (только тесты) | MIPS | 32 бита, **big-endian** | — | — | GCC + qemu |
+| ОС (категория) | Процессор | Разрядность, порядок байт | Вывод и ввод | Компилятор |
+|---|---|---|---|---|
+| Windows | x86-64 | 64 бита, little-endian | SDL3 (внутри — WinAPI) | GCC (MinGW-w64) |
+| Linux (Unix) | x86-64 | 64 бита, little-endian | SDL3 (внутри — X11/Wayland) | GCC |
+| Web | wasm32 | 32 бита, little-endian | SDL3 (внутри — canvas), touch | Emscripten |
+| Linux (только тесты) | MIPS | 32 бита, **big-endian** | — | GCC + qemu |
 
-Итого: 4 категории ОС, 4 разных процессора, разная разрядность (64/32)
+Итого: 3 категории ОС, 3 разных процессора, разная разрядность (64/32)
 и порядок байт (little/big-endian).
 
 ## Архитектура
 
-Весь код на C находится в **одном файле `src/main.c`** (~900 строк),
-вся игровая логика — в **`game/snake.lua`**. Платформы выбираются
-внутри `main.c` через `#ifdef`: компилятор сам определяет, для какой
-системы идёт сборка, и берёт только нужный кусок кода.
+Весь код на C находится в **одном файле `src/main.c`** (~600 строк),
+вся игровая логика — в **`game/snake.lua`**. Вывод на экран, клавиатура
+и время сделаны через **SDL3** одним и тем же кодом для всех платформ:
+различия между Windows, Linux и браузером SDL прячет внутри себя.
 
 ```
  ┌──────────────────────────────────────────────┐
@@ -75,14 +75,15 @@
  ┌───────────────┴──────────────────────────────┐
  │  src/main.c                                  │
  │  1. общие объявления                         │
- │  2. экранный буфер 80x25 (CP866)             │  одинаково везде
- │  3. ядро: виртуальная машина Lua, клавиши    │
- │  4. платформы — компилируется одна из них:   │
- │     #if _WIN32        консоль Windows        │
- │     #elif __DJGPP__   MS-DOS                 │  своё для
- │     #elif __EMSCRIPTEN__  браузер            │  каждой ОС
- │     #else             терминал Linux         │
- │  5. главный цикл и main() (20 тактов/с)      │  одинаково везде
+ │  2. экранный буфер 80x25 (CP866)             │
+ │  3. ядро: виртуальная машина Lua, клавиши    │  одинаково везде
+ │  4. вывод и ввод через SDL3                  │
+ │  5. главный цикл (SDL_AppInit/Event/Iterate) │
+ └───────────────▲──────────────────────────────┘
+                 │ SDL3
+ ┌───────────────┴──────────────────────────────┐
+ │  SDL3: WinAPI (Windows) · X11/Wayland        │  своё для
+ │  (Linux) · canvas + WebAssembly (браузер)    │  каждой ОС
  └──────────────────────────────────────────────┘
 ```
 
@@ -98,77 +99,60 @@
 | `fill(x, y, w, h [, fg [, bg [, ch]]])` | закрасить прямоугольник |
 | `quit()` | завершить программу (ответ N на «Новая игра?») |
 
-**Ядро** (разделы 2–3 `main.c`) — виртуальная машина Lua 5.4 и экранный
-буфер 80x25 символов с 16 цветами, как в текстовом режиме CGA/EGA/VGA.
-Скрипт получает только безопасные библиотеки (нет `io`, `os`), поэтому
-не может обращаться к файлам и ОС. Скрипт встраивается в исполняемый
-файл при сборке утилитой `tools/bin2c.c`, и программе не нужны
-дополнительные файлы.
+**Ядро** (разделы 1–3 `main.c`) — виртуальная машина Lua 5.4 и экранный
+буфер 80x25 символов с 16 цветами, как в текстовом режиме CGA/EGA/VGA
+оригинальной игры. Скрипт получает только безопасные библиотеки (нет
+`io`, `os`), поэтому не может обращаться к файлам и ОС. Скрипт
+встраивается в исполняемый файл при сборке утилитой `tools/bin2c.c`.
+
+**Вывод через SDL3** (раздел 4). Экранный буфер рисуется так же, как это
+делал видеоадаптер в текстовом режиме: каждая клетка — картинка символа
+8x16 точек из шрифта `src/font_cp866.h` (все 256 символов CP866),
+точки символа — цветом символа, остальные — цветом фона. Получается
+картинка 640x400, SDL растягивает её на всё окно с сохранением
+пропорций. Клавиши — события `SDL_EVENT_KEY_DOWN`, касания —
+`SDL_EVENT_FINGER_DOWN/UP` (свайп — поворот, касание — Enter).
+
+**Главный цикл** (раздел 5) построен на «функциях обратного вызова»
+SDL3: `SDL_AppInit`, `SDL_AppEvent`, `SDL_AppIterate` (60 раз в секунду),
+`SDL_AppQuit`. Функцию `main()` и сам цикл даёт SDL, поэтому один и тот
+же код работает и в Windows/Linux, и в браузере, где бесконечный `while`
+нельзя.
 
 **Русский текст.** Экранный буфер хранит по одному байту на символ, как
 видеопамять DOS, поэтому русские буквы хранятся в кодировке **CP866**
 (русская кодировка DOS). Скрипт пишет тексты в UTF-8, функция `text()`
-переводит их в CP866 (`utf8_to_cp866`), а платформы при выводе переводят
-обратно (`cp866_to_unicode`):
-
-| Платформа | Как выводится кириллица |
-|---|---|
-| Linux | CP866 → UTF-8 (терминал должен работать в UTF-8 — так по умолчанию) |
-| Windows | CP866 → Юникод, вывод `WriteConsoleOutputW` |
-| DOS | CP866 выводится как есть; при запуске в видеоадаптер загружается русский шрифт 8×16 (`src/font_cp866.h`, BIOS int 10h) |
-| Web | CP866 → Юникод в JavaScript перед `fillText` |
-
-Шрифт для DOS извлечён скриптом `tools/make_font.py` из консольного шрифта
-Linux CyrSlav-Fixed16 (пакет console-setup, шрифты — общественное достояние).
-Это таблица байтов, а не код, поэтому она лежит отдельным файлом.
-
-**Платформы** (раздел 4 `main.c`). Каждая реализует одни и те же функции:
-
-```c
-int  plat_init(void);                  /* подготовить экран и клавиатуру */
-void plat_quit(void);                  /* вернуть всё как было */
-int  plat_key(void);                   /* нажатая клавиша или KEY_NONE */
-unsigned long plat_ticks(void);        /* время в миллисекундах */
-void plat_sleep(int ms);               /* пауза (в браузере не нужна) */
-void plat_present(const Screen *s);    /* вывести буфер 80x25 на экран */
-```
-
-| Раздел `main.c` | Вывод | Ввод | Время |
-|---|---|---|---|
-| 4.1 Windows (`_WIN32`) | `WriteConsoleOutputW` | `ReadConsoleInput` | `GetTickCount` |
-| 4.2 DOS (`__DJGPP__`) | видеопамять B800h (`ScreenUpdate`) | BIOS (`getkey`) | `uclock` |
-| 4.3 Браузер (`__EMSCRIPTEN__`) | `<canvas>` (EM_JS) | keydown, кнопки, свайпы | `emscripten_get_now` |
-| 4.4 Linux (иначе) | ANSI-последовательности | termios (сырой режим) | `clock_gettime` |
-
-Чтобы перенести игру на новую платформу, достаточно добавить в раздел 4
-ещё один блок `#elif` с этими функциями. Ядро и логику менять не нужно.
+переводит их в CP866 (`utf8_to_cp866`), а при выводе картинка буквы
+берётся из шрифта прямо по коду CP866. Шрифт извлечён скриптом
+`tools/make_font.py` из консольного шрифта Linux CyrSlav-Fixed16
+(пакет console-setup, шрифты — общественное достояние).
 
 ## Сборка
 
-Один и тот же `Makefile` работает **в Windows** (обычный терминал, cmd
-или PowerShell) и **в Linux/WSL**: он сам определяет, где запущен.
-Для своей ОС нужен только `gcc`. Компиляторы для других платформ, если
-их нет, при первой сборке **скачиваются сами** в папку `toolchains/`
-(в систему ничего не устанавливается, права администратора не нужны).
+Один и тот же `Makefile` работает **в Windows** (терминал cmd или
+PowerShell) и **в Linux/WSL**: он сам определяет, где запущен. Для своей
+ОС нужен только `gcc`. **SDL3** и компилятор для браузера, если их нет,
+при первой сборке **скачиваются сами** в папку `toolchains/` (в систему
+ничего не устанавливается, права администратора не нужны).
 
 ```sh
 make              # игра для этой ОС (Windows: build/windows/snake.exe, Linux: build/linux/snake)
 make run          # собрать и запустить
 make test         # автотесты
-make windows      # build/windows/snake.exe
-make linux        # build/linux/snake
-make dos          # build/dos/SNAKE.EXE     (скачивает DJGPP ~100 МБ)
-make web          # build/web/index.html    (скачивает Emscripten ~1 ГБ, несколько минут)
-make platforms    # все 4 версии
-make clean        # удалить build/  (make distclean — и скачанные компиляторы)
+make windows      # build/windows/snake.exe + SDL3.dll
+make linux        # build/linux/snake        (только в Linux/WSL)
+make web          # build/web/index.html     (один файл; первый раз скачивает Emscripten ~1 ГБ)
+make platforms    # все версии, которые можно собрать в этой ОС
+make clean        # удалить build/  (make distclean — и всё скачанное)
 ```
 
-| Что собираем | В Windows | В Linux |
+| Что нужно | В Windows | В Linux |
 |---|---|---|
-| Windows-версию | gcc (MinGW) | MinGW, если установлен, иначе скачивается Zig |
-| Linux-версию | скачивается Zig (`zig cc` — clang с библиотеками для Linux) | gcc/clang |
-| DOS-версию | скачивается DJGPP | `/opt/djgpp`, если установлен, иначе скачивается DJGPP |
-| Web-версию | скачивается Emscripten | `emcc`, если установлен, иначе скачивается Emscripten |
+| компилятор C | gcc (MinGW-w64) | gcc |
+| SDL3 для Windows | скачивается готовая сборка `SDL3-devel-3.4.22-mingw.zip` с GitHub | то же (Windows-версия собирается MinGW, если установлен, иначе скачанным Zig) |
+| SDL3 для Linux | — | пакет `libsdl3-dev` (Ubuntu 25.04+), иначе собирается из исходников (нужны `cmake` и пакеты X11/Wayland, см. ниже) |
+| SDL3 для браузера | встроен в Emscripten (`--use-port=sdl3`) | то же |
+| Emscripten | скачивается с GitHub | то же |
 
 ### make в Windows
 
@@ -178,34 +162,48 @@ make clean        # удалить build/  (make distclean — и скачанн
 к `make.exe`, а после него — команда:
 
 ```bat
-.\make.exe            :: собрать игру для Windows
+.\make.exe            :: собрать игру (первый раз скачает SDL3)
 .\make.exe run        :: собрать и запустить
 .\make.exe test       :: автотесты
-.\make.exe dos        :: версия для DOS (первый раз скачает DJGPP)
 .\make.exe web        :: версия для браузера (первый раз скачает Emscripten)
-.\make.exe linux      :: версия для Linux (первый раз скачает Zig)
-.\make.exe platforms  :: все 4 версии
+.\make.exe platforms  :: Windows и браузер
 .\make.exe clean      :: удалить build
 ```
 
 Нужен только `gcc` (MinGW-w64; проверить: `gcc --version`). Можно
 использовать и свой make, тоже по полному пути, например
-`C:\mingw64\bin\mingw32-make.exe test`.
+`C:\mingw64\bin\mingw32-make.exe test`. Linux-версия собирается
+в Linux или WSL.
 
-### Дополнительные проверки в Linux
+### Linux / WSL
 
 ```sh
-sudo apt install gcc-mips-linux-gnu qemu-user wine   # для test-mips и test-windows
+sudo apt install build-essential git curl python3 libsdl3-dev   # Ubuntu 25.04 и новее
+make run
+```
+
+Если пакета `libsdl3-dev` нет (Ubuntu 24.04), `make` соберёт SDL3 из
+исходников сам; для этого нужны:
+
+```sh
+sudo apt install cmake libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev \
+  libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+  libegl-dev libgl-dev
+```
+
+Дополнительные проверки (`make test-mips`, `make test-windows`):
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 gcc-mips-linux-gnu libc6-dev-mips-cross qemu-user wine
 ```
 
 ## Запуск
 
 | Платформа | Как запустить |
 |---|---|
-| Linux | `./build/linux/snake` (терминал не меньше 80x25) |
-| Windows | `build\windows\snake.exe` в консоли (cmd, PowerShell, Windows Terminal) |
-| DOS | `SNAKE.EXE` в DOSBox или в настоящей DOS (нужен процессор 386+). DPMI-сервер уже встроен |
-| Web | `cd build/web && python3 -m http.server`, затем открыть http://localhost:8000 (или `emrun build/web/index.html` из Emscripten) |
+| Windows | `.\make.exe run` или двойной щелчок по `build\windows\snake.exe` (рядом должен лежать `SDL3.dll`) |
+| Linux | `make run` или `./build/linux/snake` (в WSL окно открывается через WSLg) |
+| Web | открыть `build/web/index.html` двойным щелчком — всё в одном файле, веб-сервер не нужен |
 
 Управление — см. таблицу в начале README.
 
@@ -218,8 +216,8 @@ make test-windows  # Windows-сборка тестов через Wine
 make check         # все три
 ```
 
-Тесты не используют платформенный слой: `src/main.c` собирается
-с `-DSNAKE_TESTS` (без раздела 4 и `main()`), тесты создают ядро, загружают
+Тесты не используют SDL: `src/main.c` собирается с `-DSNAKE_TESTS`
+(без разделов 4–5 — SDL и главного цикла), тесты создают ядро, загружают
 `snake.lua` и подают нажатия напрямую. Поэтому один и тот же набор
 тестов собирается и запускается на любой платформе.
 
@@ -258,20 +256,20 @@ make check         # все три
 ## Структура проекта
 
 ```
-src/main.c              весь код на C: ядро, 4 платформы (#ifdef), главный цикл
+src/main.c              весь код на C: ядро, вывод и ввод через SDL3, главный цикл
 game/snake.lua          игровая логика (Lua)
-src/font_cp866.h        русский шрифт 8x16 для DOS (данные)
-web/shell.html          HTML-страница для Web-версии
+src/font_cp866.h        шрифт 8x16: картинки 256 символов CP866 (данные)
+web/shell.html          HTML-страница для браузерной версии
 Makefile                сборка для Windows и Linux
 make.exe                GNU Make для Windows (third_party/make)
 tools/bin2c.c           встраивание Lua-скрипта в программу
-tools/make_font.py      извлечение русского шрифта для DOS
+tools/make_font.py      извлечение шрифта из консольного шрифта Linux
+tools/web_check.py      проверка браузерной версии в CI
 tests/                  автотесты
 third_party/lua/        Lua 5.4.7 (MIT)
-third_party/cwsdpmi/    DPMI-сервер для DOS
 docs/                   скриншоты
 .github/workflows/      CI: сборка всех платформ и тесты (Linux и Windows)
-toolchains/             скачанные компиляторы (появляется при сборке, не в git)
+toolchains/             скачанные SDL3 и компиляторы (появляется при сборке, не в git)
 ```
 
 ## Сторонние компоненты
@@ -279,5 +277,5 @@ toolchains/             скачанные компиляторы (появля�
 - [Lua 5.4.7](https://www.lua.org): лицензия MIT, см. `third_party/lua`.
 - [GNU Make 4.4.1](https://www.gnu.org/software/make/) (`make.exe` для Windows):
   GPLv3, см. `third_party/make`.
-- [CWSDPMI r7](http://sandmann.dyndns.info/cwsdpmi/): условия
-  в `third_party/cwsdpmi/cwsdpmi.doc`.
+- [SDL 3.4.22](https://www.libsdl.org): лицензия zlib; скачивается при сборке,
+  в репозитории не хранится. Рядом с `snake.exe` кладётся `SDL3.dll`.

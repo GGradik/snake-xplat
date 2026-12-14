@@ -73,7 +73,11 @@ jobs:
           $bmp.Save("win.png")
           if ($p.HasExited) { Write-Host "snake.exe завершился, код $($p.ExitCode)"; exit 1 }
           Stop-Process $p
-          Write-Host ("PNG win.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("win.png")))
+          $d = [Convert]::ToBase64String([IO.File]::ReadAllBytes("win.png"))
+          Write-Host "win.png: $($d.Length) символов base64"
+          for ($i = 0; $i -lt $d.Length; $i += 4000) {
+            Write-Host ("PNG win.png " + ($i / 4000) + " " + $d.Substring($i, [Math]::Min(4000, $d.Length - $i)))
+          }
       - name: .\make.exe web (скачивает Emscripten)
         run: |
           .\make.exe web
