@@ -265,7 +265,8 @@ EMCC      = emcc
 EMCC_NEED =
 else
 EMSDK     = $(TC)/emsdk
-EMCC      = . $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && emcc
+# emsdk_env.sh рассчитан на bash (в sh/dash он не находит свою папку)
+EMCC      = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && emcc "$$@"' emcc
 EMCC_NEED = $(EMSDK)/.ready
 endif
 
