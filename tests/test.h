@@ -8,7 +8,9 @@
 #define TEST_H
 
 #include <stdio.h>
-#include "engine.h"
+/* Объявления ядра берём из src/main.c (раздел 1), без реализации. */
+#define SNAKE_DECLARATIONS_ONLY
+#include "main.c"
 
 extern int tests_failed, checks_total;
 
