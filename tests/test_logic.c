@@ -188,7 +188,7 @@ static void test_new_game_yes(void) {
     Engine *e = playing();
     lua(e, "G.score = 7; game_over()");
     CHECK(val(e, "G.best") == 7);
-    ticks(e, KEY_YES, 1); /* «Nytt spill?» — J */
+    ticks(e, KEY_YES, 1); /* «Новая игра?» — J */
     CHECK(val(e, "G.state == 'play'"));
     CHECK(val(e, "G.score") == 0 && val(e, "#G.snake") == 3);
     CHECK(val(e, "G.best") == 7); /* рекорд сохраняется между играми */
@@ -201,7 +201,7 @@ static void test_new_game_no_quits(void) {
     lua(e, "game_over()");
     ticks(e, KEY_LEFT, 1); /* другие клавиши не отвечают на вопрос */
     CHECK(val(e, "G.state == 'over'") && !engine_quit_requested(e));
-    ticks(e, KEY_NO, 1);   /* «Nytt spill?» — N: программа завершается */
+    ticks(e, KEY_NO, 1);   /* «Новая игра?» — N: программа завершается */
     CHECK(val(e, "G.state == 'bye'"));
     CHECK(engine_quit_requested(e));
     engine_free(e);

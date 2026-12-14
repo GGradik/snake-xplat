@@ -38,7 +38,7 @@ static void test_full_game(void) {
     CHECK(engine_screen(e)->ch[10][26] == 0x87); /* «З» (CP866) из «Змея погибла!» */
     CHECK(h == GOLDEN_HASH);            /* кадр совпадает с эталоном */
 
-    /* «Nytt spill?» — J: новая игра, счёт сброшен, рекорд сохранён */
+    /* «Новая игра?» — J: новая игра, счёт сброшен, рекорд сохранён */
     ticks(e, KEY_YES, 1);
     CHECK(val(e, "G.state == 'play'") && val(e, "G.score") == 0);
     CHECK(val(e, "G.best") == score);
