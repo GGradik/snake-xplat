@@ -44,42 +44,70 @@ jobs:
             build/dos/SNAKE.EXE
             build/web/
 
-  # Сборка на настоящем Windows без make и WSL — через build.bat,
-  # двумя компиляторами: Visual Studio (cl) и MinGW (gcc).
-  windows-build-bat:
-    runs-on: windows-latest
-    strategy:
-      matrix:
-        compiler: [msvc, gcc]
-    env:
-      COMPILER: ${{ matrix.compiler }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Сборка игры (build.bat, ${{ matrix.compiler }})
-        shell: cmd
-        run: build.bat
-      - name: Автотесты (build.bat test, ${{ matrix.compiler }})
-        shell: cmd
-        run: build.bat test
-
-  windows-bat-folder:
-    # Файлы из папки bat, запуск из PowerShell (как в терминале VS Code)
+  # Windows: тот же Makefile, команда mingw32-make по полному пути
+  # (как у преподавателя). DJGPP, Emscripten и Zig скачиваются сами.
+  windows-make:
     runs-on: windows-latest
     defaults:
       run:
-        shell: powershell
+        shell: cmd
     steps:
       - uses: actions/checkout@v4
-      - name: bat\build.bat
+      - name: Где лежат gcc и make
         run: |
-          .\bat\build.bat
+          where gcc
+          where mingw32-make
+      - name: make (Windows-версия)
+        run: C:\mingw64\bin\mingw32-make.exe
+      - name: make test
+        run: C:\mingw64\bin\mingw32-make.exe test
+      - name: make linux (скачивает Zig)
+        run: C:\mingw64\bin\mingw32-make.exe linux
+      - name: make dos (скачивает DJGPP)
+        run: C:\mingw64\bin\mingw32-make.exe dos
+      - name: make web (скачивает Emscripten)
+        run: C:\mingw64\bin\mingw32-make.exe web
+      - name: make clean
+        run: C:\mingw64\bin\mingw32-make.exe clean
+      - name: make platforms (всё уже скачано)
+        run: C:\mingw64\bin\mingw32-make.exe platforms
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snake-built-on-windows
+          path: |
+            build/windows/snake.exe
+            build/linux/snake
+            build/dos/SNAKE.EXE
+            build/web/
+
+  # Windows без gcc и make: make.bat сам скачивает w64devkit
+  windows-make-bat:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - name: make.bat и make.bat test на «чистом» PATH
+        run: |
+          set "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          where gcc && exit /b 1
+          call make.bat || exit /b 1
+          call make.bat test || exit /b 1
+          dir build\windows\snake.exe
+      - name: .\make test из PowerShell
+        shell: powershell
+        run: |
+          .\make test
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Test-Path build\windows\snake.exe)) { exit 1 }
-      - name: bat\test.bat
-        run: |
-          .\bat\test.bat
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: bat\clean.bat
-        run: |
-          .\bat\clean.bat
-          if (Test-Path build) { exit 1 }
+
+  # Linux без дополнительных пакетов: компиляторы скачиваются сами
+  linux-autodownload:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: make platforms (скачивает Zig, DJGPP, Emscripten)
+        run: make platforms
+      - name: make test
+        run: make test
+      - run: ls -l build/linux/snake build/windows/snake.exe build/dos/SNAKE.EXE build/web/index.wasm
