@@ -177,6 +177,16 @@ curl -L https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-l
 .\bat\clean.bat    :: удалить папку build
 ```
 
+Остальные платформы тоже можно собрать в Windows, если поставить
+их компиляторы (каждый скачивается архивом и распаковывается в `C:\`):
+
+```bat
+.\bat\linux.bat    :: Linux   -> build\linux\snake       (нужен Zig: C:\zig)
+.\bat\dos.bat      :: MS-DOS  -> build\dos\SNAKE.EXE     (нужен DJGPP: C:\djgpp)
+.\bat\web.bat      :: браузер -> build\web\index.html    (нужен Emscripten: C:\emsdk)
+.\bat\all.bat      :: все 4 версии по очереди, в конце итог
+```
+
 Внутри каждого файла несколько обычных команд `gcc`, их можно прочитать
 и ввести вручную. Если вместо gcc установлена Visual Studio, используйте
 `build.bat` в корне проекта: он сам находит компилятор `cl` или `gcc`.

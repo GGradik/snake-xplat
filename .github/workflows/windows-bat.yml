@@ -1,0 +1,66 @@
+# Проверка: все bat-файлы из папки bat на настоящем Windows.
+# Ставим компиляторы так же, как это сделал бы человек вручную,
+# и собираем все 4 версии одной командой bat\all.bat.
+name: Windows (bat-файлы, все платформы)
+
+on: [push, workflow_dispatch]
+
+jobs:
+  all-platforms:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zig (для Linux-версии) -> C:\zig
+        run: |
+          $idx = Invoke-RestMethod https://ziglang.org/download/index.json
+          $ver = ($idx.PSObject.Properties.Name | Where-Object { $_ -ne 'master' } | Sort-Object { [version]$_ } -Descending)[0]
+          $url = $idx.$ver.'x86_64-windows'.tarball
+          Write-Host "zig $ver : $url"
+          Invoke-WebRequest $url -OutFile zig.zip
+          Expand-Archive zig.zip C:\ziptmp
+          Move-Item (Get-ChildItem C:\ziptmp)[0].FullName C:\zig
+          C:\zig\zig.exe version
+
+      - name: DJGPP для Windows (для DOS-версии) -> C:\djgpp
+        run: |
+          $assets = gh release view -R andrewwutw/build-djgpp --json assets --jq '.assets[].name'
+          $assets
+          $name = ($assets | Where-Object { $_ -match 'mingw' -and $_ -match 'standalone' })[0]
+          if (-not $name) { $name = ($assets | Where-Object { $_ -match 'mingw' })[0] }
+          Write-Host "Берём: $name"
+          gh release download -R andrewwutw/build-djgpp -p $name -D C:\dl
+          Expand-Archive "C:\dl\$name" C:\
+          Get-ChildItem C:\djgpp\bin -Filter *gcc*
+          Get-ChildItem C:\djgpp\i586-pc-msdosdjgpp\bin -Filter exe2coff*
+
+      - name: Emscripten (для Web-версии) -> C:\emsdk
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git C:\emsdk
+          C:\emsdk\emsdk.bat install latest
+          C:\emsdk\emsdk.bat activate latest
+
+      - name: bat\all.bat - все 4 версии
+        run: |
+          .\bat\all.bat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem build\windows, build\linux, build\dos, build\web
+
+      - name: bat\test.bat
+        run: |
+          .\bat\test.bat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snake-from-bat
+          path: |
+            build/windows/snake.exe
+            build/linux/snake
+            build/dos/SNAKE.EXE
+            build/web/
