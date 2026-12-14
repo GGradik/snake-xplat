@@ -44,8 +44,9 @@ exit /b 1
 
 :no_djgpp
 echo Не найден DJGPP: нет файла %DJCC%
-echo Скачайте DJGPP для Windows с https://github.com/andrewwutw/build-djgpp/releases
-echo и распакуйте в C:\ так, чтобы получилась папка C:\djgpp
+echo Скачайте djgpp-mingw-gcc1220-standalone.zip с
+echo https://github.com/andrewwutw/build-djgpp/releases и распакуйте в C:\
+echo так, чтобы получилась папка C:\djgpp
 exit /b 1
 
 :error

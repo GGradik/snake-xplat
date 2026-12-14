@@ -29,13 +29,9 @@ jobs:
 
       - name: DJGPP для Windows (для DOS-версии) -> C:\djgpp
         run: |
-          $assets = gh release view -R andrewwutw/build-djgpp --json assets --jq '.assets[].name'
-          $assets
-          $name = ($assets | Where-Object { $_ -match 'mingw' -and $_ -match 'standalone' })[0]
-          if (-not $name) { $name = ($assets | Where-Object { $_ -match 'mingw' })[0] }
-          Write-Host "Берём: $name"
-          gh release download -R andrewwutw/build-djgpp -p $name -D C:\dl
-          Expand-Archive "C:\dl\$name" C:\
+          gh release download v3.4 -R andrewwutw/build-djgpp -p djgpp-mingw-gcc1220-standalone.zip -D C:\dl
+          Expand-Archive C:\dl\djgpp-mingw-gcc1220-standalone.zip C:\
+          Get-ChildItem C:\ -Directory | Select-Object -ExpandProperty Name
           Get-ChildItem C:\djgpp\bin -Filter *gcc*
           Get-ChildItem C:\djgpp\i586-pc-msdosdjgpp\bin -Filter exe2coff*
 
