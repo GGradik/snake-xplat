@@ -61,3 +61,25 @@ jobs:
       - name: Автотесты (build.bat test, ${{ matrix.compiler }})
         shell: cmd
         run: build.bat test
+
+  windows-bat-folder:
+    # Файлы из папки bat, запуск из PowerShell (как в терминале VS Code)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: bat\build.bat
+        run: |
+          .\bat\build.bat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path build\windows\snake.exe)) { exit 1 }
+      - name: bat\test.bat
+        run: |
+          .\bat\test.bat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: bat\clean.bat
+        run: |
+          .\bat\clean.bat
+          if (Test-Path build) { exit 1 }
