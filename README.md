@@ -172,23 +172,25 @@ make clean        # удалить build/  (make distclean — и скачанн
 
 ### make в Windows
 
-В Windows программа make обычно лежит рядом с gcc и называется
-`mingw32-make.exe`. Её можно запустить по полному пути:
+В корне проекта лежит **`make.exe`** (GNU Make 4.4.1, см.
+`third_party/make/README.md`), поэтому ставить make не нужно. В терминале,
+открытом в папке проекта (например, в терминале VS Code), пишется путь
+к `make.exe`, а после него — команда:
 
 ```bat
-C:\mingw64\bin\mingw32-make.exe run
-C:\mingw64\bin\mingw32-make.exe test
+.\make.exe            :: собрать игру для Windows
+.\make.exe run        :: собрать и запустить
+.\make.exe test       :: автотесты
+.\make.exe dos        :: версия для DOS (первый раз скачает DJGPP)
+.\make.exe web        :: версия для браузера (первый раз скачает Emscripten)
+.\make.exe linux      :: версия для Linux (первый раз скачает Zig)
+.\make.exe platforms  :: все 4 версии
+.\make.exe clean      :: удалить build
 ```
 
-Или через `make.bat` в корне проекта: он сам находит make (в PATH или
-рядом с gcc), а если ни make, ни gcc нет — скачивает с GitHub
-[w64devkit](https://github.com/skeeto/w64devkit) (gcc + make для Windows)
-в `toolchains/`:
-
-```bat
-make run          :: в cmd
-.\make run        :: в PowerShell (терминал VS Code)
-```
+Нужен только `gcc` (MinGW-w64; проверить: `gcc --version`). Можно
+использовать и свой make, тоже по полному пути, например
+`C:\mingw64\bin\mingw32-make.exe test`.
 
 ### Дополнительные проверки в Linux
 
@@ -261,7 +263,7 @@ game/snake.lua          игровая логика (Lua)
 src/font_cp866.h        русский шрифт 8x16 для DOS (данные)
 web/shell.html          HTML-страница для Web-версии
 Makefile                сборка для Windows и Linux
-make.bat                запуск make в Windows (найдёт make или скачает)
+make.exe                GNU Make для Windows (third_party/make)
 tools/bin2c.c           встраивание Lua-скрипта в программу
 tools/make_font.py      извлечение русского шрифта для DOS
 tests/                  автотесты
@@ -275,5 +277,7 @@ toolchains/             скачанные компиляторы (появля�
 ## Сторонние компоненты
 
 - [Lua 5.4.7](https://www.lua.org): лицензия MIT, см. `third_party/lua`.
+- [GNU Make 4.4.1](https://www.gnu.org/software/make/) (`make.exe` для Windows):
+  GPLv3, см. `third_party/make`.
 - [CWSDPMI r7](http://sandmann.dyndns.info/cwsdpmi/): условия
   в `third_party/cwsdpmi/cwsdpmi.doc`.

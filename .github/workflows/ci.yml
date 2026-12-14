@@ -44,33 +44,40 @@ jobs:
             build/dos/SNAKE.EXE
             build/web/
 
-  # Windows: тот же Makefile, команда mingw32-make по полному пути
-  # (как у преподавателя). DJGPP, Emscripten и Zig скачиваются сами.
+  # Windows: make.exe из корня проекта, как у преподавателя:
+  # путь к make.exe, затем команда. DJGPP, Emscripten и Zig скачиваются сами.
   windows-make:
     runs-on: windows-latest
     defaults:
       run:
-        shell: cmd
+        shell: powershell
     steps:
       - uses: actions/checkout@v4
-      - name: Где лежат gcc и make
+      - name: .\make.exe (Windows-версия)
         run: |
-          where gcc
-          where mingw32-make
-      - name: make (Windows-версия)
-        run: C:\mingw64\bin\mingw32-make.exe
-      - name: make test
-        run: C:\mingw64\bin\mingw32-make.exe test
-      - name: make linux (скачивает Zig)
-        run: C:\mingw64\bin\mingw32-make.exe linux
-      - name: make dos (скачивает DJGPP)
-        run: C:\mingw64\bin\mingw32-make.exe dos
-      - name: make web (скачивает Emscripten)
-        run: C:\mingw64\bin\mingw32-make.exe web
-      - name: make clean
-        run: C:\mingw64\bin\mingw32-make.exe clean
-      - name: make platforms (всё уже скачано)
-        run: C:\mingw64\bin\mingw32-make.exe platforms
+          .\make.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: .\make.exe test
+        run: |
+          .\make.exe test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: .\make.exe linux (скачивает Zig)
+        run: |
+          .\make.exe linux
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: .\make.exe dos (скачивает DJGPP)
+        run: |
+          .\make.exe dos
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: .\make.exe web (скачивает Emscripten)
+        run: |
+          .\make.exe web
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: .\make.exe clean и platforms (всё уже скачано)
+        run: |
+          .\make.exe clean
+          .\make.exe platforms
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: snake-built-on-windows
@@ -80,26 +87,16 @@ jobs:
             build/dos/SNAKE.EXE
             build/web/
 
-  # Windows без gcc и make: make.bat сам скачивает w64devkit
-  windows-make-bat:
+  # Windows: свой make по полному пути (mingw32-make рядом с gcc), из cmd
+  windows-mingw32-make:
     runs-on: windows-latest
     defaults:
       run:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
-      - name: make.bat и make.bat test на «чистом» PATH
-        run: |
-          set "PATH=C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
-          where gcc && exit /b 1
-          call make.bat || exit /b 1
-          call make.bat test || exit /b 1
-          dir build\windows\snake.exe
-      - name: .\make test из PowerShell
-        shell: powershell
-        run: |
-          .\make test
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - run: C:\mingw64\bin\mingw32-make.exe
+      - run: C:\mingw64\bin\mingw32-make.exe test
 
   # Linux без дополнительных пакетов: компиляторы скачиваются сами
   linux-autodownload:
