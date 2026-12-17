@@ -16,6 +16,41 @@
 | **Браузер (WebAssembly + SDL3), файл index.html без сервера** | |
 | ![Web](docs/screenshot-web.png) | |
 
+## Быстрый старт: сборка из терминала
+
+Всё собирается из обычного терминала (cmd, PowerShell или терминал
+Linux) командами `make` — настройки IDE не нужны.
+
+**Windows** (в папке проекта; `make.exe` лежит в проекте):
+
+```bat
+git clone https://github.com/GGradik/snake-xplat.git
+cd snake-xplat
+.\make.exe deps      :: один раз: скачать всё нужное в папку toolchains
+.\make.exe test      :: автотесты: «Проверок: 414, ошибок: 0»
+.\make.exe run       :: собрать и запустить игру (build\windows\snake.exe)
+.\make.exe web       :: версия для браузера: build\web\index.html
+```
+
+**Linux / WSL:**
+
+```sh
+sudo apt install build-essential git curl python3 libsdl3-dev
+git clone https://github.com/GGradik/snake-xplat.git
+cd snake-xplat
+make deps            # один раз: скачать всё нужное в папку toolchains
+make test
+make run             # build/linux/snake
+make web             # build/web/index.html
+```
+
+`make deps` скачивает в папку `toolchains/` внутри проекта всё, чего нет
+на компьютере: gcc для Windows (w64devkit, если gcc не установлен),
+SDL3 и Emscripten, и сразу собирает SDL3 для браузера. После этого
+сборка работает **без интернета**, а папку проекта вместе с `toolchains`
+можно скопировать на другой компьютер (например, на флешке) и собирать
+там. Подробности — в разделе «Сборка».
+
 ## Оригинал и что перенесено
 
 Правила взяты из описания игры на old-games.ru:
@@ -145,12 +180,13 @@ make windows      # build/windows/snake.exe + SDL3.dll
 make linux        # build/linux/snake        (только в Linux/WSL)
 make web          # build/web/index.html     (один файл; первый раз скачивает Emscripten ~1 ГБ)
 make platforms    # все версии, которые можно собрать в этой ОС
+make deps         # заранее скачать всё нужное (потом сборка без интернета)
 make clean        # удалить build/  (make distclean — и всё скачанное)
 ```
 
 | Что нужно | В Windows | В Linux |
 |---|---|---|
-| компилятор C | gcc (MinGW-w64) | gcc |
+| компилятор C | gcc (MinGW-w64); если его нет — скачивается w64devkit | gcc |
 | SDL3 для Windows | скачивается готовая сборка `SDL3-devel-3.4.22-mingw.zip` с GitHub | то же (Windows-версия собирается MinGW, если установлен, иначе скачанным Zig) |
 | SDL3 для Linux | — | пакет `libsdl3-dev` (Ubuntu 25.04+), иначе собирается из исходников (нужны `cmake` и пакеты X11/Wayland, см. ниже) |
 | SDL3 для браузера | встроен в Emscripten (`--use-port=sdl3`) | то же |
@@ -164,6 +200,7 @@ make clean        # удалить build/  (make distclean — и всё ска�
 к `make.exe`, а после него — команда:
 
 ```bat
+.\make.exe deps       :: заранее скачать всё нужное (gcc при необходимости, SDL3, Emscripten)
 .\make.exe            :: собрать игру (первый раз скачает SDL3)
 .\make.exe run        :: собрать и запустить
 .\make.exe test       :: автотесты
@@ -172,7 +209,8 @@ make clean        # удалить build/  (make distclean — и всё ска�
 .\make.exe clean      :: удалить build
 ```
 
-Нужен только `gcc` (MinGW-w64; проверить: `gcc --version`). Можно
+Нужен только `make.exe` из проекта: если `gcc` нет (проверить:
+`gcc --version`), make сам скачает переносной gcc — w64devkit. Можно
 использовать и свой make, тоже по полному пути, например
 `C:\mingw64\bin\mingw32-make.exe test`. Linux-версия собирается
 в Linux или WSL.
