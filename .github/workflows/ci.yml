@@ -96,10 +96,12 @@ jobs:
           Copy-Item -Recurse $PWD C:\moved\snake-xplat
           cd C:\moved\snake-xplat
           .\make.exe clean
-          $out = .\make.exe platforms 2>&1 | Out-String
+          cmd /c ".\make.exe platforms > moved.log 2>&1"
+          $code = $LASTEXITCODE
+          $out = Get-Content moved.log -Raw
           Write-Host $out
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          if ($out -match "Скачиваю") { Write-Host "Что-то скачивалось заново!"; exit 1 }
+          if ($code -ne 0) { exit 1 }
+          if ($out -match "Скачиваю|retrieving port|clearing cache") { Write-Host "Что-то скачивалось заново!"; exit 1 }
           .\make.exe test
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4

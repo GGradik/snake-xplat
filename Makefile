@@ -53,6 +53,9 @@ SDL_MINGW = $(TC)/SDL3-$(SDL_VER)/x86_64-w64-mingw32
 
 # Браузер: SDL3 из Emscripten, всё (код, WebAssembly) в одном index.html —
 # открывается двойным щелчком, веб-сервер не нужен.
+# EMCC_SKIP_SANITY_CHECK=1 (в командах ниже): если папку проекта перенесли
+# на другое место или компьютер, Emscripten не стирает свой кэш (там уже
+# собранный SDL3 для браузера), и сборка идёт без интернета.
 WEB_FLAGS = --use-port=sdl3 --shell-file web/shell.html \
             -sALLOW_MEMORY_GROWTH=1 -sSINGLE_FILE=1
 
@@ -168,7 +171,7 @@ web: build/web/index.html
 
 build/web/index.html: $(SRC) $(DEPS) web/shell.html | $(EMSDK)/.ready
 	@$(call mkdir,build/web)
-	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && emcc $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
+	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && set "EMCC_SKIP_SANITY_CHECK=1" && emcc $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
 
 # --- Всё нужное для сборки — заранее (SDL3 для браузера Emscripten
 #     собирает из исходников при первом использовании: делаем это сразу) ---
@@ -287,7 +290,7 @@ build/windows/SDL3.dll: | $(SDL_MINGW)/lib/libSDL3.dll.a
 # --- Web: Emscripten (SDL3 для браузера уже в нём) ---
 EMSDK = $(TC)/emsdk
 # emsdk_env.sh рассчитан на bash (в sh/dash он не находит свою папку)
-EMCC  = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && emcc "$$@"' emcc
+EMCC  = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && EMCC_SKIP_SANITY_CHECK=1 emcc "$$@"' emcc
 
 $(EMSDK)/.ready:
 	@echo "Скачиваю Emscripten $(EMSDK_VER) (компилятор для браузера, несколько минут)..."
