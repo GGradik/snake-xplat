@@ -9,12 +9,14 @@
 #   make linux       версия для Linux        build/linux/snake       (только в Linux/WSL)
 #   make web         версия для браузера     build/web/index.html    (один файл)
 #   make platforms   все версии, которые можно собрать в этой ОС
+#   make deps        заранее скачать всё нужное для сборки (потом интернет не нужен)
 #   make clean       удалить build/   (make distclean — и всё скачанное)
 #
 # Окно, графика и клавиатура — через библиотеку SDL3 (одинаково везде).
-# Для своей ОС нужен только gcc. SDL3 и компилятор для браузера, если их
-# нет, при первой сборке скачиваются в папку toolchains/ (в систему ничего
-# не устанавливается, права администратора не нужны):
+# Всё, чего нет на компьютере, при первой сборке (или по make deps)
+# скачивается в папку toolchains/ (в систему ничего не устанавливается,
+# права администратора не нужны):
+#   gcc для Windows    — если gcc нет: w64devkit, github.com/skeeto/w64devkit
 #   SDL3 для Windows   — готовая сборка с github.com/libsdl-org/SDL/releases
 #   SDL3 для Linux     — из системы (пакет libsdl3-dev), иначе собирается
 #                        из исходников (нужен cmake)
@@ -44,6 +46,7 @@ TEST_DEPS  = tests/test.h build/game_lua.h build/invariants_lua.h build/bot_lua.
 TC        = toolchains
 SDL_VER   = 3.4.22
 EMSDK_VER = 7.0.5
+W64_VER   = 2.12.1
 ZIG_VER   = 0.17.1
 SDL_URL   = https://github.com/libsdl-org/SDL/releases/download/release-$(SDL_VER)
 SDL_MINGW = $(TC)/SDL3-$(SDL_VER)/x86_64-w64-mingw32
@@ -53,7 +56,7 @@ SDL_MINGW = $(TC)/SDL3-$(SDL_VER)/x86_64-w64-mingw32
 WEB_FLAGS = --use-port=sdl3 --shell-file web/shell.html \
             -sALLOW_MEMORY_GROWTH=1 -sSINGLE_FILE=1
 
-.PHONY: all native run test windows linux web platforms clean distclean \
+.PHONY: all native run test windows linux web platforms deps clean distclean \
         test-mips test-windows check
 
 all: native
@@ -76,10 +79,29 @@ unpack   = %SystemRoot%\System32\tar.exe -xf "$(call win,$1)" -C "$(call win,$2)
 native: windows
 platforms: windows web
 
+# --- gcc: свой (если есть в PATH), иначе w64devkit из toolchains ---
+# w64devkit — переносной gcc для Windows: распаковывается в папку и
+# работает оттуда, без установки.
+W64_GCC = $(TC)/w64devkit/bin/gcc.exe
+ifneq ($(shell where gcc 2>nul),)
+GCC      = gcc
+GCC_NEED =
+else
+GCC      = $(call win,$(W64_GCC))
+GCC_NEED = $(W64_GCC)
+endif
+
+$(W64_GCC):
+	@echo gcc не найден — скачиваю w64devkit $(W64_VER) (gcc для Windows)...
+	@$(call mkdir,$(TC))
+	$(call download,https://github.com/skeeto/w64devkit/releases/download/v$(W64_VER)/w64devkit-x64-$(W64_VER).7z.exe,$(TC)/w64devkit.7z.exe)
+	$(call unpack,$(TC)/w64devkit.7z.exe,$(TC))
+	del "$(call win,$(TC)/w64devkit.7z.exe)"
+
 # --- bin2c: встраивание Lua-скриптов в программу ---
-build/bin2c.exe: tools/bin2c.c
+build/bin2c.exe: tools/bin2c.c | $(GCC_NEED)
 	@$(call mkdir,build)
-	gcc -O2 -o $@ $<
+	$(GCC) -O2 -o $@ $<
 
 build/game_lua.h: game/snake.lua build/bin2c.exe
 	build\bin2c.exe game_lua $< $@
@@ -103,9 +125,9 @@ $(SDL_MINGW)/lib/libSDL3.dll.a:
 # libSDL3.dll.a — «библиотека импорта»: связывает snake.exe с SDL3.dll.
 windows: build/windows/snake.exe build/windows/SDL3.dll
 
-build/windows/snake.exe: $(SRC) $(DEPS) | $(SDL_MINGW)/lib/libSDL3.dll.a
+build/windows/snake.exe: $(SRC) $(DEPS) | $(GCC_NEED) $(SDL_MINGW)/lib/libSDL3.dll.a
 	@$(call mkdir,build/windows)
-	gcc $(FLAGS) -I$(SDL_MINGW)/include -static -mwindows -o $@ $(SRC) $(SDL_MINGW)/lib/libSDL3.dll.a
+	$(GCC) $(FLAGS) -I$(SDL_MINGW)/include -static -mwindows -o $@ $(SRC) $(SDL_MINGW)/lib/libSDL3.dll.a
 
 build/windows/SDL3.dll: | $(SDL_MINGW)/lib/libSDL3.dll.a
 	@$(call mkdir,build/windows)
@@ -115,9 +137,9 @@ run: windows
 	start "Snake" build\windows\snake.exe
 
 # --- Автотесты ---
-build/test/run_tests.exe: $(TEST_SRC) $(TEST_DEPS)
+build/test/run_tests.exe: $(TEST_SRC) $(TEST_DEPS) | $(GCC_NEED)
 	@$(call mkdir,build/test)
-	gcc $(TEST_FLAGS) -static -o $@ $(TEST_SRC)
+	$(GCC) $(TEST_FLAGS) -static -o $@ $(TEST_SRC)
 
 test: build/test/run_tests.exe
 	build\test\run_tests.exe
@@ -147,6 +169,12 @@ web: build/web/index.html
 build/web/index.html: $(SRC) $(DEPS) web/shell.html | $(EMSDK)/.ready
 	@$(call mkdir,build/web)
 	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && emcc $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
+
+# --- Всё нужное для сборки — заранее (SDL3 для браузера Emscripten
+#     собирает из исходников при первом использовании: делаем это сразу) ---
+deps: $(GCC_NEED) $(SDL_MINGW)/lib/libSDL3.dll.a $(EMSDK)/.ready
+	call $(call win,$(EMSDK))\emsdk_env.bat >nul 2>nul && embuilder build sdl3
+	@echo Все зависимости скачаны в папку $(TC). Дальше сборка работает без интернета.
 
 clean:
 	if exist build rmdir /s /q build
@@ -277,6 +305,13 @@ web: build/web/index.html
 build/web/index.html: $(SRC) $(DEPS) web/shell.html | $(EMSDK)/.ready
 	@mkdir -p $(dir $@)
 	$(EMCC) $(FLAGS) $(WEB_FLAGS) -o $@ $(SRC)
+
+# --- Всё нужное для сборки — заранее ---
+EMBUILDER = bash -c '. $(EMSDK)/emsdk_env.sh >/dev/null 2>&1 && embuilder "$$@"' embuilder
+
+deps: $(SDL_LINUX_NEED) $(WIN_NEED) $(SDL_MINGW)/lib/libSDL3.dll.a $(EMSDK)/.ready
+	$(EMBUILDER) build sdl3
+	@echo "Все зависимости скачаны в папку $(TC). Дальше сборка работает без интернета."
 
 # --- Дополнительные проверки (только в Linux) ---
 # Тесты на 32-битном big-endian процессоре MIPS через эмулятор qemu
